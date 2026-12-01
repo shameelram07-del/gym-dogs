@@ -145,9 +145,11 @@ export const chip = (on) => ({
   cursor: 'pointer',
   fontSize: T.xs,
   fontWeight: 700,
-  border: 'none',
-  background: on ? 'var(--accent-tint)' : 'var(--soft)',
-  color: on ? 'var(--accent-strong)' : 'var(--ink-2)',
+  // Selected is SOLID (white on black in dark mode, black on white in light),
+  // not a tint. The tint version read as unselected on a phone.
+  border: `1px solid ${on ? 'var(--accent)' : 'var(--line)'}`,
+  background: on ? 'var(--accent)' : 'var(--soft)',
+  color: on ? 'var(--on-accent)' : 'var(--ink-2)',
 });
 
 /** The larger pill used for filters and tabs within a screen. */

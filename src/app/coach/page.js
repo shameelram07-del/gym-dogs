@@ -30,7 +30,11 @@ const CLIENTS_URL = 'https://gymdogs-api-g9d0gve4angygdcj.newzealandnorth-01.azu
  * in the API's clients query — that is a manual zip redeploy, so it is written
  * up in docs/status.md rather than done quietly.
  */
-const isRealMember = (c) => !!c && !String(c.userId || '').startsWith('heartbeat_');
+// A real member has an Entra account id (a GUID). The backend's own records
+// in the users container (heartbeats, AI-budget ledger) came back as clients
+// named "Athlete" after the database reset; none of them has a GUID id.
+const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const isRealMember = (c) => !!c && GUID.test(String(c.userId || '').trim());
 const CLIENTS_KEY = process.env.NEXT_PUBLIC_API_KEY;
 
 const TABS = [
@@ -125,8 +129,8 @@ export default function CoachDashboard() {
                   style={{
                     flex: 1, padding: 10, borderRadius: 11, border: 'none', cursor: 'pointer',
                     fontSize: 13, fontWeight: 700,
-                    background: on ? 'var(--card)' : 'transparent',
-                    color: on ? 'var(--ink)' : 'var(--ink-3)',
+                    background: on ? 'var(--accent)' : 'transparent',
+                    color: on ? 'var(--on-accent)' : 'var(--ink-3)',
                     boxShadow: on ? 'var(--e1)' : 'none',
                   }}
                 >{tab.label}</button>

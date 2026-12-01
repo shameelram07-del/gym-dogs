@@ -33,7 +33,7 @@
      celebrate on a screen. --on-accent reads on both. */
   --accent:        #111114;
   --accent-strong: #111114;
-  --accent-tint:   rgba(17,17,20,0.06);
+  --accent-tint:   rgba(122,98,56,0.16);
   --accent-glow:   rgba(122,98,56,0.20);
   --on-accent:     #FFFFFF;
 
@@ -92,7 +92,7 @@
 
   --accent:        #EDEAE4;
   --accent-strong: #EDEAE4;
-  --accent-tint:   rgba(237,234,228,0.08);
+  --accent-tint:   rgba(168,139,92,0.24);
   --accent-glow:   rgba(168,139,92,0.25);
   --on-accent:     #050505;
 

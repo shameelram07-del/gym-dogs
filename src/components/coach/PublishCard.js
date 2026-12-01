@@ -21,6 +21,8 @@ import { memberName } from '@/lib/coach';
 export default function PublishCard({ b, clients }) {
   return (
     <div style={{ ...cardStyle, padding: 16, display: 'flex', flexDirection: 'column', gap: 16 }}>
+      {/* Single-user app: with nobody else to choose, every session is yours. */}
+      {clients.length > 1 && (
       <div>
         <p style={fieldLabel}>Goes out to</p>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
@@ -40,6 +42,7 @@ export default function PublishCard({ b, clients }) {
           <p style={hint}>Only the selected {b.assignedTo.length === 1 ? 'client sees' : 'clients see'} this session.</p>
         )}
       </div>
+      )}
 
       {/* Today or a date, rather than a date field to fill in every time. The
           overwhelmingly common case shouldn't cost a date picker. */}
