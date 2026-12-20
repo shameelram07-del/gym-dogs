@@ -56,7 +56,14 @@ export const exerciseLibrary = {
   ],
 
   LEGS: [
-    { name: 'Plate-Loaded Leg Press', equipment: 'Plate Loaded', defaultSets: 4, defaultReps: '10-12', cue: 'Feet shoulder-width on the platform. Lower under control to about 90 degrees. Drive through your heels. Never lock the knees out hard at the top.' },
+    // City Fitness kit (Ormiston / Papatoetoe), added Dec 2026 from photos of
+    // the machines. These keep the name printed on the machine, because that
+    // is what you look for on the gym floor; each is a movement nothing else
+    // in this list already covers, so there is no double-listing.
+    { name: 'Angled Leg Press', equipment: 'Plate Loaded', defaultSets: 4, defaultReps: '10-12', cue: 'Back and hips flat on the pad, feet shoulder-width mid-platform. Turn the red handles to release the safety stops. Lower under control to about 90 degrees at the knee, then drive through your heels without locking the knees hard. Re-engage the stops before you get out. The empty sled is 45.5 kg, and you push about 71% of what is loaded.' },
+    { name: 'Glute Coaster', equipment: 'Plate Loaded', defaultSets: 3, defaultReps: '12-15 each leg', cue: 'Hold the handles and stand tall, working foot on the platform. Drive the leg back and up through the heel until the hip is fully open, squeeze the glute hard at the top, then let it return slowly. Keep your back neutral and your hips square: the glute moves the weight, not your lower back.' },
+    { name: 'Total Glute', equipment: 'Plate Loaded', defaultSets: 3, defaultReps: '10-12', cue: 'One station, six moves (the chart is on the machine): squat, deadlift, step-up, split squat, lunge or hip abduction. Pick one per session. Stand on the platform with the handles clipped on. Push through the whole foot, finish each rep by squeezing the glutes, and lower slowly. Do split squats, lunges and step-ups for the full reps on each leg.' },
+    { name: 'Nordic Curl', equipment: 'Bodyweight', defaultSets: 3, defaultReps: '5-8', cue: 'Set the chest pad height first, then the difficulty. Kneel with your ankles locked under the rollers and your body straight from knee to head. Lower yourself forward as slowly as you can, fighting it with your hamstrings, then catch yourself with your hands and pull back up. Brutal on the hamstrings: start with a few slow reps.' },
     { name: 'Plate-Loaded Hack Squat', equipment: 'Plate Loaded', defaultSets: 3, defaultReps: '10-12', cue: 'Shoulders and back flat against the pad. Feet mid-platform. Descend slow and deep, drive through heels. Keep knees tracking over your toes.' },
     { name: 'Plate-Loaded Pendulum Squat', equipment: 'Plate Loaded', defaultSets: 3, defaultReps: '10-12', cue: 'Back flat on the pad, feet mid-platform. Descend deep and controlled, then drive up through your heels. Keep your core braced throughout.' },
     { name: 'Belt Squat', equipment: 'Plate Loaded', defaultSets: 3, defaultReps: '10-15', cue: 'Load hangs from the hips, nothing on your spine — this is the one to use when your lower back is cooked. Stand tall, sit straight down, drive up through the whole foot.' },
@@ -105,6 +112,8 @@ export const exerciseLibrary = {
   ],
 
   CORE: [
+    { name: 'Vertical Crunch', equipment: 'Plate Loaded', defaultSets: 3, defaultReps: '12-15', cue: 'Sit with your back on the pad, shins under the rollers and hands on the overhead handles. Curl your chest down toward your knees by crunching your abs, not by pulling with your arms. Pause, squeeze, then come back up slowly without letting the plates slam.' },
+    { name: 'Standing Ab Twist', equipment: 'Plate Loaded', defaultSets: 3, defaultReps: '12 each side', cue: 'Knee pad up for beginners, down for harder. Stand on the platform, hands on the handles. Lift the knob, then twist the handles across to the other side by rotating through your torso. Keep your hips facing forward and control the return. Do all the reps on one side, then switch.' },
     { name: 'Cable Crunch', equipment: 'Cable', defaultSets: 3, defaultReps: '15-20', cue: 'Kneel facing cable. Pull rope to sides of head. Crunch down — lead with chest to knees. Squeeze abs at the bottom.' },
     { name: 'Cable Woodchop', equipment: 'Cable', defaultSets: 3, defaultReps: '12-15 each side', cue: 'Set cable high. Pull diagonally down across body. Rotate through core. Control the return.' },
     { name: 'Dumbbell Side Bend', equipment: 'Free Weight', defaultSets: 3, defaultReps: '15-20 each side', cue: 'Hold dumbbell on one side. Bend to the side. Feel oblique stretch. Return upright. Do not rotate.' },

@@ -15,7 +15,7 @@ const AI_COACH_URL = 'https://gymdogs-api-g9d0gve4angygdcj.newzealandnorth-01.az
 const AI_COACH_KEY = process.env.NEXT_PUBLIC_AI_COACH_KEY;
 const CLIENTS_KEY = process.env.NEXT_PUBLIC_API_KEY;
 
-export const emptyExercise = () => ({ muscleGroup: 'CHEST', name: '', equipment: '', sets: 3, reps: '10-12', cue: '' });
+export const emptyExercise = (group = 'CHEST') => ({ muscleGroup: group, name: '', equipment: '', sets: 3, reps: '10-12', cue: '' });
 
 // The session tag is the STYLE, not the shape — what the groups are is the
 // coach's job and he picks that above the button. FULL BODY used to be in this
@@ -133,7 +133,7 @@ export function useSessionBuilder({ userId, clients }) {
   const swapExercise = (idx, lib) => {
     setExercises((prev) => {
       const u = [...prev];
-      u[idx] = { ...u[idx], name: lib.name, equipment: lib.equipment, sets: lib.defaultSets, reps: lib.defaultReps, cue: lib.cue };
+      u[idx] = { ...u[idx], muscleGroup: lib.muscleGroup || u[idx].muscleGroup, name: lib.name, equipment: lib.equipment, sets: lib.defaultSets, reps: lib.defaultReps, cue: lib.cue };
       return u;
     });
     markEdited(idx);
@@ -141,7 +141,8 @@ export function useSessionBuilder({ userId, clients }) {
   };
 
   const addExercise = () => {
-    setExercises((prev) => [...prev, emptyExercise()]);
+    // A new row starts in the group you're training, not always CHEST.
+    setExercises((prev) => [...prev, emptyExercise(targetGroups[0])]);
     setOpenRow(exercises.length);   // open the new blank row, it needs filling in
   };
 
@@ -153,7 +154,7 @@ export function useSessionBuilder({ userId, clients }) {
 
   /** The hand-build path, so the generator is not the only way in. */
   const startByHand = () => {
-    setExercises([emptyExercise()]);
+    setExercises([emptyExercise(targetGroups[0])]);
     setRunNote('');
     setEditedRows([]);
     setOpenRow(0);
