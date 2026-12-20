@@ -210,7 +210,7 @@
      Same story: ~25 distinct sizes between 9 and 30, including 9.5, 10.5,
      11.5, 12.5, 13.5, 14.5 and 15.5. Half-pixel steps are invisible
      individually and mush collectively. Eight steps is plenty. */
-  --t-2xs: 10px;   /* uppercase micro-labels only */
+  --t-2xs: 11px;   /* uppercase micro-labels only. Was 10px: too small to read on a phone */
   --t-xs:  11px;   /* eyebrows, chip text */
   --t-sm:  12.5px; /* secondary/meta copy */
   --t-md:  14px;   /* body — the default */

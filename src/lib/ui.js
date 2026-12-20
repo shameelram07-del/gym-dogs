@@ -32,7 +32,7 @@ export const R = {
 };
 
 export const T = {
-  xxs: 10,     // uppercase micro-labels only
+  xxs: 11,     // uppercase micro-labels only (was 10: too small on a phone)
   xs: 11,      // eyebrows, chip text
   sm: 12.5,    // secondary / meta copy
   md: 14,      // body — the default

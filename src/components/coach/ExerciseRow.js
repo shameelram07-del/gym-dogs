@@ -52,7 +52,7 @@ export default function ExerciseRow({
         {/* Blue, not gold. Gold means "challenge" everywhere else in the app. */}
         {ex.block && (
           <span style={{
-            flexShrink: 0, fontSize: 9.5, fontWeight: 800, letterSpacing: '0.07em',
+            flexShrink: 0, fontSize: 11, fontWeight: 800, letterSpacing: '0.07em',
             padding: '3px 8px', borderRadius: 6,
             background: 'var(--blue-tint)', color: 'var(--blue-ink)',
           }}>{ex.block}</span>

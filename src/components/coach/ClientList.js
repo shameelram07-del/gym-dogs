@@ -148,7 +148,7 @@ export default function ClientList({ clients, loading }) {
                         ].map((s, i) => (
                           <div key={i} style={{ background: 'var(--soft)', borderRadius: R.inner, padding: 10, textAlign: 'center' }}>
                             <p className="gd-disp" style={{ margin: '0 0 3px', fontSize: 15, fontWeight: 700 }}>{s.value}</p>
-                            <p style={{ margin: 0, fontSize: 9, color: 'var(--ink-3)', letterSpacing: '0.05em', textTransform: 'uppercase' }}>{s.label}</p>
+                            <p style={{ margin: 0, fontSize: 11, color: 'var(--ink-3)', letterSpacing: '0.05em', textTransform: 'uppercase' }}>{s.label}</p>
                           </div>
                         ))}
                       </div>

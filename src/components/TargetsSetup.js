@@ -163,7 +163,7 @@ export default function TargetsSetup({ initial, profile, onSave, onCancel }) {
                 const on = f.sex === s.id;
                 return (
                   <button key={s.id} onClick={() => set('sex')(s.id)} style={{ ...card(on), justifyContent: 'center', textAlign: 'center', padding: '17px 10px', minHeight: 58, position: 'relative' }}>
-                    {on && <span style={{ ...tick, position: 'absolute', top: 8, right: 8, width: 18, height: 18, fontSize: 10 }}>✓</span>}
+                    {on && <span style={{ ...tick, position: 'absolute', top: 8, right: 8, width: 18, height: 18, fontSize: 11 }}>✓</span>}
                     <span style={{ fontSize: 14.5, fontWeight: 700, color: on ? 'var(--ink)' : 'var(--ink-2)' }}>{s.label}</span>
                   </button>
                 );

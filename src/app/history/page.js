@@ -134,7 +134,7 @@ export default function HistoryPage() {
 
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: 6, marginBottom: 6 }}>
             {DOW.map((d, i) => (
-              <div key={i} style={{ textAlign: 'center', fontSize: 10, fontWeight: 700, color: 'var(--ink-3)' }}>{d}</div>
+              <div key={i} style={{ textAlign: 'center', fontSize: 11, fontWeight: 700, color: 'var(--ink-3)' }}>{d}</div>
             ))}
           </div>
 
@@ -165,11 +165,11 @@ export default function HistoryPage() {
 
           {/* Legend — the shading means nothing without it */}
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 6, marginTop: 12 }}>
-            <span style={{ ...eyebrow, fontSize: 10 }}>Less</span>
+            <span style={{ ...eyebrow, fontSize: 11 }}>Less</span>
             {[0, 1, 2, 3].map((lv) => (
               <span key={lv} style={{ width: 12, height: 12, borderRadius: 4, ...heatStyle(lv) }} />
             ))}
-            <span style={{ ...eyebrow, fontSize: 10 }}>More</span>
+            <span style={{ ...eyebrow, fontSize: 11 }}>More</span>
           </div>
         </Reveal>
 
@@ -194,7 +194,7 @@ export default function HistoryPage() {
                 </div>
                 <div style={{ textAlign: 'right' }}>
                   <p className="gd-disp gd-grad-text" style={{ margin: 0, fontSize: 24, fontWeight: 700 }}>{fmtKg(sel.vol)}</p>
-                  <p style={{ margin: 0, fontSize: 10, color: 'var(--ink-3)', fontWeight: 700, letterSpacing: '0.06em' }}>KG TOTAL</p>
+                  <p style={{ margin: 0, fontSize: 11, color: 'var(--ink-3)', fontWeight: 700, letterSpacing: '0.06em' }}>KG TOTAL</p>
                 </div>
               </div>
 
@@ -209,7 +209,7 @@ export default function HistoryPage() {
                       <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                         {done.map((s, j) => (
                           <div key={j} style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 13 }}>
-                            <span style={{ width: 20, height: 20, borderRadius: '50%', background: 'var(--soft)', color: 'var(--ink-3)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 10, fontWeight: 700, flexShrink: 0 }}>{j + 1}</span>
+                            <span style={{ width: 20, height: 20, borderRadius: '50%', background: 'var(--soft)', color: 'var(--ink-3)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 11, fontWeight: 700, flexShrink: 0 }}>{j + 1}</span>
                             <span style={{ fontWeight: 700 }}>{s.kg || '—'} kg</span>
                             <span style={{ color: 'var(--ink-3)' }}>×</span>
                             <span style={{ fontWeight: 700 }}>{s.reps || '—'} reps</span>

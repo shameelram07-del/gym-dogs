@@ -527,7 +527,7 @@ export default function ProgressPage() {
                       </>);
                     })()}
                   </svg>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 10, color: 'var(--ink-3)', fontWeight: 600, marginTop: 2 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, color: 'var(--ink-3)', fontWeight: 600, marginTop: 2 }}>
                     <span>{wiChart[0].kg}kg</span><span>goal {goalKg}kg</span><span>{wiChart[wiChart.length - 1].kg}kg</span>
                   </div>
                 </div>
@@ -538,7 +538,7 @@ export default function ProgressPage() {
                   {milestones.map(m => (
                     <div key={m.label} style={{ flex: 1, background: 'var(--soft)', borderRadius: 12, padding: '10px 8px', textAlign: 'center' }}>
                       <p className="gd-disp" style={{ margin: 0, fontSize: 15, fontWeight: 700, color: m.d < 0 ? 'var(--accent-strong)' : m.d > 0 ? 'var(--orange-ink)' : 'var(--ink)' }}>{m.d > 0 ? '+' : ''}{m.d}kg</p>
-                      <p style={{ margin: '2px 0 0', fontSize: 10, color: 'var(--ink-3)', fontWeight: 600 }}>vs {m.label}</p>
+                      <p style={{ margin: '2px 0 0', fontSize: 11, color: 'var(--ink-3)', fontWeight: 600 }}>vs {m.label}</p>
                     </div>
                   ))}
                 </div>
@@ -563,7 +563,7 @@ export default function ProgressPage() {
             <div style={{ display: 'flex', gap: 12, alignItems: 'flex-end', height: 120 }}>
               {weeklyData.map((d) => (
                 <div key={d.week} style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8, height: '100%', justifyContent: 'flex-end' }}>
-                  <span style={{ fontSize: 10, color: 'var(--ink-3)', fontWeight: 600 }}>
+                  <span style={{ fontSize: 11, color: 'var(--ink-3)', fontWeight: 600 }}>
                     {fmtKg(d.rawVolume)}
                   </span>
                   <div className={d.isCurrent ? 'gd-shimbar' : undefined} style={{ width: '100%', height: chartOn ? `${Math.max(d.volume, 5)}%` : '0%', background: d.isCurrent ? 'var(--grad)' : 'var(--soft)', borderRadius: '8px 8px 4px 4px', transition: 'height 0.8s cubic-bezier(0.4, 0, 0.2, 1)', boxShadow: d.isCurrent ? '0 4px 18px var(--accent-glow)' : 'none' }} />
@@ -596,8 +596,8 @@ export default function ProgressPage() {
               ))}
             </div>
             <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 8 }}>
-              <span style={{ fontSize: 10, color: 'var(--ink-3)', fontWeight: 600, letterSpacing: '0.06em' }}>MON</span>
-              <span style={{ fontSize: 10, color: 'var(--ink-3)', fontWeight: 600, letterSpacing: '0.06em' }}>SUN</span>
+              <span style={{ fontSize: 11, color: 'var(--ink-3)', fontWeight: 600, letterSpacing: '0.06em' }}>MON</span>
+              <span style={{ fontSize: 11, color: 'var(--ink-3)', fontWeight: 600, letterSpacing: '0.06em' }}>SUN</span>
             </div>
           </div>
           </Reveal>

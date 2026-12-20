@@ -72,7 +72,7 @@ export default function LiveNow({ plan, clients }) {
         {/* The pill stays where it was. It is a status, not the tap target —
             the tap target is the card. */}
         <span style={{
-          flexShrink: 0, fontSize: 10, fontWeight: 700, letterSpacing: '0.06em', textTransform: 'uppercase',
+          flexShrink: 0, fontSize: 11, fontWeight: 700, letterSpacing: '0.06em', textTransform: 'uppercase',
           background: 'var(--card)', color: 'var(--accent-strong)', borderRadius: 999, padding: '4px 9px',
         }}>Live</span>
       </div>

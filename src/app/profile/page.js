@@ -406,7 +406,7 @@ export default function ProfilePage() {
                     {COIN_ICONS[a.icon]}
                   </svg>
                 </div>
-                <p style={{ margin: 0, fontSize: 10.5, fontWeight: 700, color: a.earned ? 'var(--ink)' : 'var(--ink-3)', lineHeight: 1.3 }}>{a.label}</p>
+                <p style={{ margin: 0, fontSize: 11, fontWeight: 700, color: a.earned ? 'var(--ink)' : 'var(--ink-3)', lineHeight: 1.3 }}>{a.label}</p>
               </div>
             ))}
           </div>

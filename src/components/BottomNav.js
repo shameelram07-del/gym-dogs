@@ -92,7 +92,7 @@ export default function BottomNav() {
                 since bolder text is WIDER, every tab label physically shifted
                 each time you navigated. Colour and the bar say "selected"
                 without moving the layout. */}
-            <span style={{ fontSize: 10, fontWeight: 600, letterSpacing: '0.01em' }}>
+            <span style={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.01em' }}>
               {item.label}
             </span>
           </button>

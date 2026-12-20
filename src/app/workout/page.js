@@ -153,7 +153,7 @@ function RestTimer({ onDone, trigger }) {
       </div>
       <div>
         <p style={{ margin: 0, fontSize: 18, fontWeight: 800, fontVariantNumeric: 'tabular-nums', color: 'var(--ink)' }}>{m}:{s}</p>
-        <p style={{ margin: 0, fontSize: 9, color: 'var(--ink-3)', letterSpacing: '0.06em', fontWeight: 600 }}>REST</p>
+        <p style={{ margin: 0, fontSize: 11, color: 'var(--ink-3)', letterSpacing: '0.06em', fontWeight: 600 }}>REST</p>
       </div>
       <button onClick={() => { if (!running && seconds <= 0) setSeconds(90); setRunning(r => !r); }} style={{
         width: 32, height: 32, borderRadius: '50%', background: 'var(--soft)',
@@ -750,9 +750,9 @@ export default function WorkoutPage() {
         </div>
         <div style={{ textAlign: 'right' }}>
           <p className="gd-disp" style={{ margin: 0, fontSize: 18, fontWeight: 700, color: 'var(--ink)', fontVariantNumeric: 'tabular-nums' }}><DurationTimer /></p>
-          <p style={{ ...eyebrow, fontSize: 9 }}>Duration</p>
+          <p style={{ ...eyebrow, fontSize: 11 }}>Duration</p>
           {autoSaveStatus && (
-            <p style={{ margin: '5px 0 0', fontSize: 10, fontWeight: 700, letterSpacing: '0.04em', color: autoSaveStatus === 'saved' ? 'var(--accent-strong)' : autoSaveStatus === 'unsaved' ? 'var(--red-ink)' : 'var(--ink-3)' }}>
+            <p style={{ margin: '5px 0 0', fontSize: 11, fontWeight: 700, letterSpacing: '0.04em', color: autoSaveStatus === 'saved' ? 'var(--accent-strong)' : autoSaveStatus === 'unsaved' ? 'var(--red-ink)' : 'var(--ink-3)' }}>
               {autoSaveStatus === 'saving' ? 'Saving…' : autoSaveStatus === 'unsaved' ? '⚠ Not saved' : '✓ Saved'}
             </p>
           )}
@@ -785,7 +785,7 @@ export default function WorkoutPage() {
             ].map((s, i) => (
               <div key={i}>
                 <p className="gd-disp" style={{ margin: 0, fontSize: 18, fontWeight: 700 }}>{s.val}</p>
-                <p style={{ ...eyebrow, fontSize: 10, marginTop: 1 }}>{s.label}</p>
+                <p style={{ ...eyebrow, fontSize: 11, marginTop: 1 }}>{s.label}</p>
               </div>
             ))}
           </div>
@@ -797,7 +797,7 @@ export default function WorkoutPage() {
         {/* ── AI COACH NOTE ── */}
         {(coachNote || coachNoteLoading) && (
           <div style={{ background: `linear-gradient(135deg, var(--ai-card-1), var(--ai-card-2))`, borderRadius: CARD_R, padding: '14px 16px', marginBottom: 14 }}>
-            <p style={{ ...eyebrow, fontSize: 10, color: 'var(--on-dark-2)', marginBottom: 4 }}>✨ Coach · post session</p>
+            <p style={{ ...eyebrow, fontSize: 11, color: 'var(--on-dark-2)', marginBottom: 4 }}>✨ Coach · post session</p>
             {coachNoteLoading
               ? <div style={{ display: 'flex', gap: 4 }}>{[0,1,2].map(i => <div key={i} style={{ width: 6, height: 6, borderRadius: '50%', background: 'var(--on-dark-2)' }} />)}</div>
               : <p style={{ margin: 0, fontSize: 13, color: 'var(--on-dark)', lineHeight: 1.5 }}>{coachNote}</p>
@@ -808,7 +808,7 @@ export default function WorkoutPage() {
         {/* ── GYM DADDY QUOTE (after saving) ── */}
         {finishQuote && (
           <div style={{ background: 'var(--accent-tint)', borderRadius: CARD_R, padding: '14px 16px', marginBottom: 14 }}>
-            <p style={{ ...eyebrow, fontSize: 10, color: 'var(--accent-strong)', marginBottom: 4 }}>🐕 Gym Daddy</p>
+            <p style={{ ...eyebrow, fontSize: 11, color: 'var(--accent-strong)', marginBottom: 4 }}>🐕 Gym Daddy</p>
             <p style={{ margin: 0, fontSize: 13, color: 'var(--ink)', fontWeight: 600, lineHeight: 1.5 }}>&ldquo;{finishQuote}&rdquo;</p>
           </div>
         )}
@@ -897,7 +897,7 @@ export default function WorkoutPage() {
 
                 <div style={{ padding: '14px 18px 4px', display: 'grid', gridTemplateColumns: '30px 1fr 1fr 40px', gap: 8 }}>
                   {['Set', 'Kg', 'Reps', ''].map((h, i) => (
-                    <p key={i} style={{ margin: 0, fontSize: 10, color: 'var(--ink-3)', fontWeight: 700, letterSpacing: '0.06em', textAlign: i === 0 ? 'center' : 'left', textTransform: 'uppercase' }}>{h}</p>
+                    <p key={i} style={{ margin: 0, fontSize: 11, color: 'var(--ink-3)', fontWeight: 700, letterSpacing: '0.06em', textAlign: i === 0 ? 'center' : 'left', textTransform: 'uppercase' }}>{h}</p>
                   ))}
                 </div>
 
@@ -1021,15 +1021,15 @@ export default function WorkoutPage() {
           <div className="gdc" style={{ display: 'flex', gap: 10, justifyContent: 'center', margin: '26px 0' }}>
             <div style={{ background: 'var(--card)', border: '1px solid var(--line)', borderRadius: 16, padding: '12px 18px', boxShadow: 'var(--shadow-card)' }}>
               <p style={{ margin: 0, fontSize: 18, fontWeight: 800, fontVariantNumeric: 'tabular-nums' }}>{doneSets}</p>
-              <p style={{ margin: '3px 0 0', fontSize: 9.5, fontWeight: 700, letterSpacing: '0.1em', color: 'var(--ink-3)' }}>SETS</p>
+              <p style={{ margin: '3px 0 0', fontSize: 11, fontWeight: 700, letterSpacing: '0.1em', color: 'var(--ink-3)' }}>SETS</p>
             </div>
             <div style={{ background: 'var(--card)', border: '1px solid var(--line)', borderRadius: 16, padding: '12px 18px', boxShadow: 'var(--shadow-card)' }}>
               <p style={{ margin: 0, fontSize: 18, fontWeight: 800, fontVariantNumeric: 'tabular-nums' }}>{durationMin} min</p>
-              <p style={{ margin: '3px 0 0', fontSize: 9.5, fontWeight: 700, letterSpacing: '0.1em', color: 'var(--ink-3)' }}>DURATION</p>
+              <p style={{ margin: '3px 0 0', fontSize: 11, fontWeight: 700, letterSpacing: '0.1em', color: 'var(--ink-3)' }}>DURATION</p>
             </div>
             <div style={{ background: 'var(--card)', border: `1px solid ${prs.length ? 'var(--gold)' : 'var(--line)'}`, borderRadius: 16, padding: '12px 18px', boxShadow: 'var(--shadow-card)' }}>
               <p style={{ margin: 0, fontSize: 18, fontWeight: 800, color: prs.length ? 'var(--gold)' : 'var(--ink)', fontVariantNumeric: 'tabular-nums' }}>{prs.length > 0 ? `+${prs.length}` : '0'}</p>
-              <p style={{ margin: '3px 0 0', fontSize: 9.5, fontWeight: 700, letterSpacing: '0.1em', color: 'var(--ink-3)' }}>NEW PR</p>
+              <p style={{ margin: '3px 0 0', fontSize: 11, fontWeight: 700, letterSpacing: '0.1em', color: 'var(--ink-3)' }}>NEW PR</p>
             </div>
           </div>
 

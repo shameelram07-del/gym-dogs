@@ -609,7 +609,7 @@ export default function NutritionPage() {
               </svg>
               <div style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center' }}>
                 <span className="gd-disp" style={{ fontSize: 27, fontWeight: 800, lineHeight: 1, letterSpacing: '-0.03em' }}>{Math.round(total.calories)}</span>
-                <span style={{ fontSize: 9, fontWeight: 700, letterSpacing: '0.11em', color: 'var(--ink-3)', marginTop: 4 }}>EATEN</span>
+                <span style={{ fontSize: 11, fontWeight: 700, letterSpacing: '0.11em', color: 'var(--ink-3)', marginTop: 4 }}>EATEN</span>
               </div>
             </div>
 
@@ -729,7 +729,7 @@ export default function NutritionPage() {
                       <div style={{ marginTop: 3, display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                         <MacroLine item={item} />
                         {item.at && <span style={{ fontSize: 11.5, color: 'var(--ink-3)' }}>{timeOf(item.at)}</span>}
-                        {item.corrected && <span style={{ fontSize: 10.5, fontWeight: 700, color: 'var(--accent-strong)', letterSpacing: '0.04em' }}>EDITED</span>}
+                        {item.corrected && <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--accent-strong)', letterSpacing: '0.04em' }}>EDITED</span>}
                       </div>
                     </button>
                     <button onClick={() => removeItem(item.id)} aria-label={`Remove ${item.name}`} style={{

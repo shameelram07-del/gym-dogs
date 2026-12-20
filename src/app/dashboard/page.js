@@ -618,7 +618,7 @@ export default function DashboardPage() {
                 background: d.trained ? 'var(--accent)' : 'var(--card)',
                 border: d.isToday ? '2px solid var(--accent)' : `2px solid ${d.trained ? 'var(--accent)' : 'transparent'}`,
               }}>
-                <div style={{ fontSize: 10, fontWeight: 700, color: d.trained ? 'var(--on-accent)' : 'var(--ink-3)' }}>{d.label}</div>
+                <div style={{ fontSize: 11, fontWeight: 700, color: d.trained ? 'var(--on-accent)' : 'var(--ink-3)' }}>{d.label}</div>
                 <div style={{ fontSize: 14, fontWeight: 800, marginTop: 2, color: d.trained ? 'var(--on-accent)' : 'var(--ink)' }}>{d.dayNum}</div>
               </button>
             ))}
@@ -670,7 +670,7 @@ export default function DashboardPage() {
               <span style={{ fontSize: 30, fontWeight: 800, lineHeight: 1, letterSpacing: '-0.03em' }}>
                 {readiness ? <CountUp value={readiness} /> : '—'}
               </span>
-              <span style={{ fontSize: 9, fontWeight: 700, letterSpacing: '0.12em', color: 'var(--ink-3)', marginTop: 3 }}>READY</span>
+              <span style={{ fontSize: 11, fontWeight: 700, letterSpacing: '0.12em', color: 'var(--ink-3)', marginTop: 3 }}>READY</span>
             </div>
           </div>
           <div>
@@ -686,7 +686,7 @@ export default function DashboardPage() {
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 8 }}>
             {Icon.sparkle()}
             <span style={{ fontWeight: 700, fontSize: 14, color: 'var(--on-dark)' }}>AI Coach</span>
-            <span style={{ fontSize: 9, fontWeight: 700, color: 'var(--on-dark-2)', background: 'var(--on-dark-soft)', borderRadius: 6, padding: '2px 7px', letterSpacing: '0.06em' }}>BETA</span>
+            <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--on-dark-2)', background: 'var(--on-dark-soft)', borderRadius: 6, padding: '2px 7px', letterSpacing: '0.06em' }}>BETA</span>
           </div>
           <p style={{ margin: 0, fontSize: 14, lineHeight: 1.55, color: 'var(--on-dark)', minHeight: 22 }}>
             {coachLoading
@@ -756,7 +756,7 @@ function Stat({ value, label, color, suffix }) {
       <p className="gd-disp" style={{ margin: 0, fontSize: 24, fontWeight: 700, color: color || 'var(--ink)' }}>
         {value}{suffix && <span style={{ fontSize: 16 }}>{suffix}</span>}
       </p>
-      <p style={{ margin: '5px 0 0', fontSize: 10, color: 'var(--ink-3)', fontWeight: 700, letterSpacing: '0.09em', textTransform: 'uppercase' }}>{label}</p>
+      <p style={{ margin: '5px 0 0', fontSize: 11, color: 'var(--ink-3)', fontWeight: 700, letterSpacing: '0.09em', textTransform: 'uppercase' }}>{label}</p>
     </div>
   );
 }
