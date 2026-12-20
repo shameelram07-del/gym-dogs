@@ -2,8 +2,8 @@
 
 # Gym Dogs
 
-Fitness coaching app. Shameel is the coach, AI is the assistant, his gym crew are the users.
-Live at **https://gym-dogs.com**. Roughly **5 real people use it daily** — this is production,
+Fitness app. **Single user since Nov 2026: Shameel only** (he is also the coach). Live at
+**https://gym-dogs.com**, used daily on his iPhone 17 Pro — this is production,
 not a sandbox. Public launch is still some way off, but breaking `main` breaks real users.
 
 ---
@@ -14,7 +14,7 @@ not a sandbox. Public launch is still some way off, but breaking `main` breaks r
   React syntax are the gap** — explain those in plain English, no unexplained jargon.
 - **One thing at a time.** Build a change, stop, let him test with `npm run dev`, then move on.
   Do not stack five features and hand him a wall of diffs.
-- **He runs `git push` himself.** Commit if asked, never push.
+- **Pushing:** originally he pushed himself; since Nov 2026 he has asked Claude to push and deploy tested changes. Still say what is going live.
 - After a change, summarise what moved in one to three sentences.
 
 ---
@@ -26,7 +26,14 @@ not a sandbox. Public launch is still some way off, but breaking `main` breaks r
   CSS custom properties from `src/app/globals.css`. Follow that; don't convert pages to Tailwind.
 - Static export (`output: 'export'`) → Azure Static Web Apps. No server components doing runtime
   work, no API routes in this repo, no `next start` in production.
-- Auth: Microsoft Entra External ID (CIAM) via MSAL, authority `https://gymdogs.ciamlogin.com/`.
+- **No login (removed Nov 2026).** `src/lib/me.js` stands in for `useMsal()` and always returns
+  Shameel's account (`COACH_ID` in `src/lib/coach.js`). MSAL packages are gone. To bring login
+  back, restore an MSAL provider and point the `useMsal` imports back at `@azure/msal-react`.
+  Consequence: the site and the API keys in its bundle are open to anyone with the URL.
+- **Community was removed (Nov 2026).** `/community` redirects to Home. The backend
+  `communityPosts` function still exists but nothing calls it.
+- `src/lib/netguard.js` wraps `fetch`: an HTML reply from the API (a network filter such as
+  NIFF's DNSFilter) becomes a 503 and shows a "this network is blocking" banner.
 - Next.js 16 has breaking changes vs. older training data — see `AGENTS.md` and check
   `node_modules/next/dist/docs/` before reaching for a remembered API.
 
@@ -112,21 +119,22 @@ If a frontend change needs a new field saved on a profile, that field must be ad
 
 - **Dark is the default theme**; light via the toggle (`data-theme` on `<html>`, persisted to
   `localStorage` key `gd-theme`).
-- Current look is **SLATE**: cool slate background `#080B11`, steel accent `#6C8CB8`, ice highlight
-  `#6EE7F9`, ember `#FF7A45`, gradient `--grad` running ice → steel → deep steel.
-  History worth knowing: the app was **IGNITE** (ink-violet + magenta `#FF2E93`) until commit
-  `9dcbd28` swapped the gradient to steel and left the background violet. SLATE finishes that
-  migration. **Any raw `#FF2E93` or `rgba(255,46,147,…)` you find is a leftover, not a decision.**
-  The token is `--steel`; if you see `--mag`, it predates the rename.
-- **Use the CSS variables from `globals.css`** — `--bg --card --ink --accent --grad --ember --ice
-  --steel` and friends. Never hardcode a hex in a component.
-- Every screen should carry the same five signals: `.gd-disp` headings, `Reveal` entrance stagger,
-  eyebrow labels, `var(--grad)` for brand fills, and 26px card radius. A screen missing these has
-  only inherited the tokens and hasn't been finished.
-- Utilities: `.gd-disp` (Space Grotesk display font), `.gd-grad-text` (gradient text),
-  `.gd-shine`, `.gd-shimbar`.
-- App is capped to a **centred 480px column** (`.app-shell`). `BottomNav` is shared by every screen
-  except login and workout.
+- Current look is **NOIR** (Nov 2026), a 60/30/10 palette: near-black `#050505` ground, warm
+  off-white ink, and ONE accent, muted bronze (`--ember` / `--grad`, `#A88B5C`). Use the accent for
+  the single thing to tap or celebrate on a screen; everything else is ink. The old SLATE/IGNITE
+  names (`--steel`, `--ice`, `--vio`) still exist but are neutrals now. Shameel rejected bright
+  orange as not classy; don't reintroduce loud colours.
+- **Selected states are solid** (`chip(on)` in `src/lib/ui.js`: ink background, `--on-accent`
+  text). A tint read as unselected on his phone.
+- **Use the CSS variables from `globals.css`.** Never hardcode a hex in a component.
+- Type: `.gd-mega` (Barlow Condensed italic 900, the big word on Home: PUSH / outlined DAY.),
+  `.gd-title` (same face, screen titles: EAT., PROGRESS., COACH.), `.gd-disp` (Space Grotesk).
+  Fonts ship in `src/app/fonts` via `next/font/local`: fetching Google Fonts at build failed the
+  Azure deploy at random. **No text under 11px**, and tap targets 44px where possible.
+- Home's session name lands with a "thud" (`.gd-thud`). An image-of-the-day behind it exists
+  but is off (`HERO_IMAGES_ON` in `dashboard/page.js`): Shameel said no picture yet.
+- App is capped to a **centred 480px column** (`.app-shell`, pinned to screen width, pads for the
+  notch via `viewport-fit=cover`). `BottomNav` is shared by every screen except workout.
 - **Performance:** no infinite full-screen animations. A drifting blurred background caused
   app-wide scroll jank on phones; animations are now frozen or capped and respect
   `prefers-reduced-motion`. Don't reintroduce one.
@@ -138,8 +146,8 @@ If a frontend change needs a new field saved on a profile, that field must be ad
 ## Where things live
 
 ```
-src/app/          dashboard, workout, progress, profile, community, coach,
-                  nutrition, history, exercise, onboarding, login
+src/app/          dashboard, workout, progress, profile, coach,
+                  nutrition, history, exercise, onboarding
 src/components/   BottomNav, AddFoodSheet, BarcodeScanner, TargetsSetup,
                   EditItemSheet, EmailCapture, MsalProvider, ThemeToggle, ...
 src/lib/          day.js (dates), nutrition.js (adaptive TDEE), food.js,
@@ -182,7 +190,9 @@ Full context: `docs/HANDOVER.md` — read it first. Backend notes: `docs/backend
 (backend has no GitHub remote yet).
 
 - **Before starting work:** run `git status`, show Shameel what's uncommitted, and check the open
-  items in `docs/HANDOVER.md` §6.
+  items in `docs/HANDOVER.md` §6 and the newest entry in `docs/status.md`.
+- **Pushing:** Shameel has said Claude may push to `main` and deploy once a change is built and
+  tested (Nov 2026). Still say what is going live.
 - Short answers, one step at a time, plain English, exact commands. Ask before committing.
 - **Show a mockup before big UI changes** — he approves pixels.
 - If the UI looks stale: stop dev, `Remove-Item -Recurse -Force .next` (PowerShell), restart.

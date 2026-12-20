@@ -11,6 +11,32 @@ Keep entries short. Long explanations belong in the brief, not here.
 
 ---
 
+### 2026-11-17 → 2026-12-20 — audit, single-user, NOIR redesign, iPhone fit, fresh database
+Built by: Claude Code (cloud session)
+Shipped (all live on `main`):
+- ~25 audit bugs fixed (food log wipe on early save, workouts past midnight, swap kg/history,
+  refresh on /nutrition and /history, onboarding false success, coach guard, GUID names, ...).
+- **Login removed** (`src/lib/me.js` stub) and **Community removed**. Single user.
+- **NOIR redesign**: black / warm white / one bronze accent; big Barlow Condensed words with a
+  thud on Home; bold titles on every screen; solid selected states; labels 11px+.
+- **iPhone fit**: `viewport-fit=cover`, safe-area padding, shell pinned to screen width, 16px
+  inputs (no zoom), `100dvh`.
+- Dark/light now saved in localStorage **and** a cookie (`src/lib/theme.js`).
+- Fonts self-hosted; Next.js 16.4.6; npm audit 0.
+- **Database reset** (all four containers recreated empty, same partition keys:
+  Workouts `/UserId`, users `/UserID`, plans `/coachId`, posts `/id`). Backend restarted.
+- City Fitness machines added (Angled Leg Press, Glute Coaster, Total Glute, Nordic Curl,
+  Vertical Crunch, Standing Ab Twist); exercise picker can switch muscle groups and search all.
+- Network-block banner (`src/lib/netguard.js`) for NIFF's DNSFilter.
+Tested: 333-check browser suite (every screen light/dark, empty and seeded, flows end to end)
+against a fake backend; real backend confirmed by Shameel publishing a session on his phone.
+Still needed (backend, on Shameel's PC — not reachable from cloud sessions):
+- `clients` function lists the users container's heartbeat/AI-budget docs as members (the app
+  now filters them by GUID id; the function should too).
+- Backend still not on GitHub; uncommitted changes in `gymdogs-api-v2`.
+- Security: no login + API keys in the bundle = anyone with the URL is Shameel.
+- Confirm the old Cosmos key (in git history until 27 Aug) was rotated.
+
 ### 2026-08-27 — the app reads foodAI's portionCheck
 Built by: Claude Code
 Shipped: `foodAI` has been flagging physically impossible items since this morning's deploy — macros
