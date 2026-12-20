@@ -119,11 +119,16 @@ If a frontend change needs a new field saved on a profile, that field must be ad
 
 - **Dark is the default theme**; light via the toggle (`data-theme` on `<html>`, persisted to
   `localStorage` key `gd-theme`).
-- Current look is **NOIR** (Nov 2026), a 60/30/10 palette: near-black `#050505` ground, warm
-  off-white ink, and ONE accent, muted bronze (`--ember` / `--grad`, `#A88B5C`). Use the accent for
-  the single thing to tap or celebrate on a screen; everything else is ink. The old SLATE/IGNITE
-  names (`--steel`, `--ice`, `--vio`) still exist but are neutrals now. Shameel rejected bright
-  orange as not classy; don't reintroduce loud colours.
+- Current look is **MIDNIGHT** (Dec 2026), a 60/30/10 palette: navy-black `#0B0F17` ground, warm
+  ivory ink `#F2EDE4`, and ONE accent, champagne gold (`--ember` / `--grad`, `#D9B97E`). Use the
+  accent for the single thing to tap or celebrate on a screen; everything else is ink. History:
+  bright orange (EMBER) was rejected as not classy, then black + bronze (NOIR) as muddy. The old
+  names (`--steel`, `--ice`, `--vio`) still exist but are neutrals now.
+- **Nav (Dec 2026): 5 tabs, Today / Plan / Eat / Progress / You**, a floating liquid-glass bar.
+  Train is not a tab (Start opens it). Coach's builder is reached from Plan. `src/lib/weekPlan.js`
+  holds the 5-day plan; `src/lib/runs.js` stores morning runs as gym logs with `planId: 'run'`.
+- Pages that show today's date render only after mount (`mounted` state): they are pre-built on
+  a server with another date, and rendering dates there causes React hydration error #418.
 - **Selected states are solid** (`chip(on)` in `src/lib/ui.js`: ink background, `--on-accent`
   text). A tint read as unselected on his phone.
 - **Use the CSS variables from `globals.css`.** Never hardcode a hex in a component.

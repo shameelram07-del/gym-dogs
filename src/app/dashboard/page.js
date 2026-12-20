@@ -9,6 +9,7 @@ import QuoteCard from '@/components/QuoteCard';
 import Reveal from '@/components/Reveal';
 import { captureError, breadcrumb } from '@/lib/monitoring';
 import { pickPlan } from '@/lib/plan';
+import { planForDay, publishToday } from '@/lib/weekPlan';
 
 const API = 'https://gymdogs-api-g9d0gve4angygdcj.newzealandnorth-01.azurewebsites.net/api';
 
@@ -236,6 +237,14 @@ export default function DashboardPage() {
   const [ringOn, setRingOn]         = useState(false);
   const [showSetup, setShowSetup]   = useState(false); // gentle onboarding nudge
   const [sessionOpen, setSessionOpen] = useState(false); // expandable exercise list
+  const [starting, setStarting] = useState(false);
+  // The greeting, date and today's session depend on the phone's clock, and the
+  // page is pre-built on a server with another date: draw them only once
+  // mounted, or React logs a hydration mismatch (error #418) on every visit.
+  const [mounted, setMounted] = useState(false);
+  // eslint-disable-next-line react-hooks/set-state-in-effect
+  useEffect(() => { setMounted(true); }, []);
+  const [startError, setStartError] = useState('');
   const [heroFailed, setHeroFailed] = useState(null);     // which hero image 404'd
   const [loading, setLoading]       = useState(true);
   // The local date this screen was built for — changes on rollover, which re-renders the header date too.
@@ -419,10 +428,27 @@ export default function DashboardPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [day, userId]);
 
+  async function startSession() {
+    setStartError('');
+    if (!effPlan?.fromWeekPlan) { router.push('/workout'); return; }
+    setStarting(true);
+    try {
+      await publishToday(userId);
+      router.push('/workout');
+    } catch (e) {
+      setStartError('Couldn\u2019t start today\u2019s session. Check your connection and try again.');
+      captureError(e, { screen: 'dashboard', action: 'publish-week-plan' });
+    } finally { setStarting(false); }
+  }
+
   function handleAskWhy() {
     if (coachLoading) return;
     setAskedWhy(true);
     askCoach(`Explain in 2 short sentences the reasoning behind today's training recommendation for someone with a ${weekStats.streak || 0}-day streak, ${weekStats.sessions || 0} sessions this week and readiness score ${readiness || 'unknown'}.`);
+  }
+
+  if (!mounted) {
+    return <div style={{ minHeight: '100dvh', background: 'var(--bg)' }}><BottomNav /></div>;
   }
 
   const today = new Date();
@@ -434,7 +460,13 @@ export default function DashboardPage() {
   // for the whole component, including inside loadDashboardData.
   const todayStr = toLocalISO(today);
   const planIsToday = planDate === todayStr;
-  const effPlan       = planIsToday ? todayPlan : null;               // today's session (or none)
+  const publishedToday = planIsToday ? todayPlan : null;
+  // Nothing published for today? Fall back to the 5-day plan's session, so a
+  // weekday is never a blank "Rest day"; Start publishes it (Dec 2026).
+  const weekPlanned = publishedToday ? null : planForDay(today.getDay());
+  const effPlan       = publishedToday || (weekPlanned && !weekPlanned.rest
+    ? { name: `${weekPlanned.name} Day`, focus: weekPlanned.focus, exercises: weekPlanned.exercises, fromWeekPlan: true }
+    : null);                                                           // today's session (or none)
   const stalePlan     = todayPlan && !planIsToday ? todayPlan : null; // exists but not for today
   const sessionName   = effPlan?.name      || null;
   const sessionMins   = effPlan?.duration  || null;
@@ -588,15 +620,16 @@ export default function DashboardPage() {
                 </div>
               ) : (
                 /* THE accent on this screen. Nothing else on Home is a filled ember. */
-                <button onClick={() => router.push('/workout')} className="gd-slant" style={{
+                <button onClick={startSession} disabled={starting} className="gd-slant" style={{
                   width: '100%', border: 'none', borderRadius: 0, minHeight: 58, letterSpacing: '0.04em', textTransform: 'uppercase',
                   background: 'var(--grad)', color: 'var(--on-accent)', padding: '0 16px', fontSize: 17, fontWeight: 700,
                   cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10,
                   }}>
-                  Start session
+                  {starting ? 'Starting…' : 'Start session'}
                   <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" /></svg>
                 </button>
               )}
+              {startError && <p role="alert" style={{ margin: '10px 0 0', fontSize: 13, color: 'var(--red-ink)' }}>{startError}</p>}
             </div>
           ) : (
             <div style={{ padding: '0 20px 20px' }}>

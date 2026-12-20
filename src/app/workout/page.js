@@ -733,7 +733,7 @@ export default function WorkoutPage() {
   const lastData = formatLast(activeExIdx);
 
   return (
-    <div style={{ minHeight: '100dvh', background: 'var(--bg)', color: 'var(--ink)', paddingBottom: 'calc(160px + env(safe-area-inset-bottom))' }}>
+    <div style={{ minHeight: '100dvh', background: 'var(--bg)', color: 'var(--ink)', paddingBottom: 'calc(190px + env(safe-area-inset-bottom))' }}>
 
       {/* ── HEADER ──
           Reveal wraps only the static chrome. The exercise cards are NOT wrapped
@@ -965,7 +965,7 @@ export default function WorkoutPage() {
 
       {/* ── BOTTOM ACTION BAR ── */}
       <div style={{
-        position: 'fixed', bottom: 'calc(60px + env(safe-area-inset-bottom))', left: '50%', transform: 'translateX(-50%)', width: '100%', maxWidth: 480, zIndex: 101,
+        position: 'fixed', bottom: 'calc(90px + env(safe-area-inset-bottom))', left: '50%', transform: 'translateX(-50%)', width: '100%', maxWidth: 480, zIndex: 101,
         background: 'var(--nav-bg)', backdropFilter: 'blur(18px)', WebkitBackdropFilter: 'blur(18px)',
         borderTop: '1px solid var(--line-2)',
         padding: '12px 16px',
@@ -1058,7 +1058,7 @@ export default function WorkoutPage() {
       {/* ── TOAST ── */}
       {toast && (
         <div style={{
-          position: 'fixed', bottom: 'calc(130px + env(safe-area-inset-bottom))', left: '50%', transform: 'translateX(-50%)',
+          position: 'fixed', bottom: 'calc(170px + env(safe-area-inset-bottom))', left: '50%', transform: 'translateX(-50%)',
           zIndex: 150, background: 'var(--ai-card-1)', color: 'var(--on-dark)', fontSize: 13, fontWeight: 600,
           padding: '10px 18px', borderRadius: 999, maxWidth: 'calc(100% - 40px)', textAlign: 'center',
         }}>

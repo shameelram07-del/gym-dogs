@@ -62,6 +62,10 @@
     {
       "route": "/history",
       "rewrite": "/history.html"
+    },
+    {
+      "route": "/plan",
+      "rewrite": "/plan.html"
     }
   ],
   "platform": {

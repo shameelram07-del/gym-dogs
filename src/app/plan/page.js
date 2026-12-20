@@ -1,0 +1,336 @@
+'use client';
+
+// PLAN. Shameel's 5-day week (Dec 2026): each weekday is a morning 3 km run and
+// a gym session. Runs are logged here (time, distance, feel); Start publishes
+// the day's session and opens Train. Replaces Coach in the nav; the one-off
+// builder is still at /coach, linked at the bottom.
+
+import { useState, useEffect, useCallback } from 'react';
+import { useRouter } from 'next/navigation';
+import { useMsal } from '@/lib/me';
+import BottomNav from '@/components/BottomNav';
+import { todayISO, onDayChange } from '@/lib/day';
+import { captureError } from '@/lib/monitoring';
+import { eyebrow, chip } from '@/lib/ui';
+import { pickPlan } from '@/lib/plan';
+import { weekDays, publishToday } from '@/lib/weekPlan';
+import { isRunLog, runFromLog, parseRunTime, fmtTime, fmtPace, saveRun } from '@/lib/runs';
+
+const API = 'https://gymdogs-api-g9d0gve4angygdcj.newzealandnorth-01.azurewebsites.net/api';
+const LOGS_KEY = process.env.NEXT_PUBLIC_API_KEY;
+const PLANS_KEY = process.env.NEXT_PUBLIC_PLANS_API_KEY;
+
+const card = { background: 'var(--card)', border: '1px solid var(--line)', borderRadius: 26 };
+const row = { display: 'flex', alignItems: 'center', gap: 12, padding: 14, borderRadius: 16, background: 'var(--soft)' };
+const tickBox = (on) => ({
+  width: 32, height: 32, borderRadius: 10, flexShrink: 0, boxSizing: 'border-box',
+  display: 'flex', alignItems: 'center', justifyContent: 'center',
+  background: on ? 'var(--accent)' : 'transparent', border: on ? 'none' : '2px solid var(--ink-3)', color: 'var(--on-accent)',
+});
+const Tick = () => (
+  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12l5 5L19 7" /></svg>
+);
+
+export default function PlanPage() {
+  const router = useRouter();
+  const { accounts } = useMsal();
+  const userId = accounts[0]?.localAccountId;
+  const [day, setDay] = useState(todayISO());
+  const [logs, setLogs] = useState([]);
+  const [activePlan, setActivePlan] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
+  const [sheet, setSheet] = useState(false);
+  const [starting, setStarting] = useState(false);
+  const [startError, setStartError] = useState('');
+  // Everything here depends on today's date on THIS phone. The page is built
+  // ahead of time on a server with another date, so draw it only once mounted;
+  // otherwise React sees two different pages and throws a hydration error.
+  const [mounted, setMounted] = useState(false);
+  // eslint-disable-next-line react-hooks/set-state-in-effect
+  useEffect(() => { setMounted(true); setDay(todayISO()); }, []);
+
+  const load = useCallback(async () => {
+    if (!userId) return;
+    setLoadError('');
+    try {
+      const [lr, pr] = await Promise.all([
+        fetch(`${API}/gymLogs?userId=${userId}`, { headers: { 'x-functions-key': LOGS_KEY || '' } }),
+        fetch(`${API}/workoutPlans?userId=${userId}`, { headers: { 'x-functions-key': PLANS_KEY || '' } }),
+      ]);
+      if (!lr.ok) throw new Error(`gymLogs ${lr.status}`);
+      const l = await lr.json();
+      setLogs(Array.isArray(l) ? l : []);
+      if (pr.ok) setActivePlan(pickPlan(await pr.json()));
+      else if (pr.status !== 404) captureError(new Error(`workoutPlans ${pr.status}`), { screen: 'plan', action: 'load-plan' });
+    } catch (e) {
+      setLoadError('Couldn\u2019t load your week. Check your connection and pull to refresh.');
+      captureError(e, { screen: 'plan', action: 'load' });
+    } finally { setLoading(false); }
+  }, [userId]);
+
+  // eslint-disable-next-line react-hooks/set-state-in-effect
+  useEffect(() => { load(); }, [load]);
+  useEffect(() => onDayChange(day, (next) => { setDay(next); load(); }), [day, load]);
+
+  if (!mounted) {
+    return (
+      <div style={{ minHeight: '100dvh', background: 'var(--bg)', color: 'var(--ink)', padding: '56px 20px 0' }}>
+        <h1 className="gd-title">Plan.</h1>
+        <BottomNav />
+      </div>
+    );
+  }
+
+  const week = weekDays();
+  const runs = logs.map(runFromLog).filter(Boolean);
+  const runOn = (date) => runs.find((r) => r.date === date) || null;
+  const gymOn = (date) => logs.some((l) => l.date === date && !isRunLog(l));
+  const trainingDays = week.filter((d) => !d.rest);
+  const doneDays = trainingDays.filter((d) => gymOn(d.date)).length;
+  const weekKm = week.reduce((a, d) => a + (runOn(d.date)?.km || 0), 0);
+  const today = week.find((d) => d.date === day) || week[0];
+  const todayRun = runOn(day);
+  const todayGym = gymOn(day);
+  const published = activePlan && activePlan.date === day;
+  const best3k = runs.filter((r) => r.km >= 3 && r.secs).reduce((b, r) => {
+    const t = r.secs * (3 / r.km); return b === null || t < b ? t : b;
+  }, null);
+
+  async function startGym() {
+    setStartError('');
+    if (published) { router.push('/workout'); return; }
+    setStarting(true);
+    try {
+      await publishToday(userId);
+      router.push('/workout');
+    } catch (e) {
+      setStartError(e.message || 'Could not start today\u2019s session.');
+      captureError(e, { screen: 'plan', action: 'publish-today' });
+    } finally { setStarting(false); }
+  }
+
+  const word = today.rest ? 'Rest.' : `${today.name}.`;
+
+  return (
+    <div style={{ minHeight: '100dvh', background: 'var(--bg)', color: 'var(--ink)', paddingBottom: 120 }}>
+      <div style={{ padding: '56px 20px 0', display: 'flex', flexDirection: 'column', gap: 18 }}>
+        <div>
+          <p style={{ ...eyebrow, letterSpacing: '0.14em', marginBottom: 8 }}>This week &middot; {week[0].dayNum}&ndash;{week[4].dayNum}</p>
+          <h1 className="gd-title">Plan.</h1>
+        </div>
+
+        <div>
+          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 14, marginBottom: 10 }}>
+            <span><b>{doneDays} of 5</b> <span style={{ color: 'var(--ink-2)' }}>days done</span></span>
+            <span><b>{weekKm.toFixed(1)} km</b> <span style={{ color: 'var(--ink-2)' }}>run this week</span></span>
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, minmax(0, 1fr))', gap: 6 }}>
+            {trainingDays.map((d, i) => (
+              <div key={d.date} className={gymOn(d.date) ? 'gd-pour' : undefined} style={{
+                height: 6, borderRadius: 3, animationDelay: `${0.1 + i * 0.15}s`,
+                background: gymOn(d.date) ? 'var(--accent)' : d.date === day ? 'var(--ember)' : 'var(--soft)',
+              }} />
+            ))}
+          </div>
+        </div>
+
+        {loadError && <p role="alert" style={{ margin: 0, fontSize: 13, color: 'var(--red-ink)' }}>{loadError}</p>}
+
+        {/* ── TODAY ── */}
+        <div style={{ ...card, padding: 22, display: 'flex', flexDirection: 'column', gap: 14 }}>
+          <p style={{ ...eyebrow, letterSpacing: '0.14em' }}>Today &middot; {new Date().toLocaleDateString('en-NZ', { weekday: 'long' })}</p>
+          <h2 key={word} className="gd-mega gd-thud" aria-label={word} style={{ fontSize: 'clamp(56px, 18vw, 72px)' }}>
+            {word.split('').map((ch, i) => <span key={i} className="gd-ltr" style={{ animationDelay: `${0.15 + i * 0.06}s` }}>{ch}</span>)}
+          </h2>
+
+          {today.rest ? (
+            <p style={{ margin: 0, fontSize: 15, lineHeight: 1.5, color: 'var(--ink-2)' }}>Rest day. A long walk if you feel like it. Recovery is part of the plan.</p>
+          ) : (
+            <>
+              <button onClick={() => setSheet(true)} style={{ ...row, width: '100%', border: 'none', color: 'var(--ink)', textAlign: 'left', cursor: 'pointer', minHeight: 64 }}>
+                <span style={tickBox(!!todayRun)}>{todayRun && <Tick />}</span>
+                <span style={{ flex: 1, minWidth: 0 }}>
+                  <span style={{ display: 'block', fontSize: 15, fontWeight: 600 }}>Morning run &middot; 3 km</span>
+                  <span style={{ display: 'block', fontSize: 13, color: 'var(--ink-2)', marginTop: 2 }}>
+                    {todayRun ? `${todayRun.km} km${todayRun.secs ? ` · ${fmtTime(todayRun.secs)} · ${fmtPace(todayRun.secs, todayRun.km)} /km` : ''}${todayRun.feel ? ` · ${todayRun.feel}` : ''}` : `${today.run}. Tap to log`}
+                  </span>
+                </span>
+                <span style={{ fontSize: 13, fontWeight: 700 }}>{todayRun ? 'Edit' : 'Log'}</span>
+              </button>
+              <div style={row}>
+                <span style={tickBox(todayGym)}>{todayGym && <Tick />}</span>
+                <span style={{ flex: 1, minWidth: 0 }}>
+                  <span style={{ display: 'block', fontSize: 15, fontWeight: 600 }}>Gym &middot; {today.name}</span>
+                  <span style={{ display: 'block', fontSize: 13, color: 'var(--ink-2)', marginTop: 2 }}>
+                    {today.exercises.slice(0, 2).map((e) => e.name).join(', ')} + {today.exercises.length - 2} more
+                  </span>
+                </span>
+              </div>
+              <button onClick={startGym} disabled={starting || !userId} className="gd-slant" style={{
+                minHeight: 58, border: 'none', background: 'var(--grad)', color: 'var(--on-accent)', fontSize: 16, fontWeight: 700,
+                letterSpacing: '0.04em', textTransform: 'uppercase', cursor: 'pointer', opacity: starting ? 0.7 : 1,
+              }}>
+                {starting ? 'Starting…' : todayGym ? 'Open today\u2019s session' : 'Start gym session'}
+              </button>
+              {startError && <p role="alert" style={{ margin: 0, fontSize: 13, color: 'var(--red-ink)' }}>{startError}</p>}
+            </>
+          )}
+        </div>
+
+        {/* ── THE WEEK ── */}
+        <p style={{ ...eyebrow, letterSpacing: '0.14em', marginTop: 4 }}>This week</p>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: -8 }}>
+          {week.map((d, i) => {
+            const r = runOn(d.date); const g = gymOn(d.date); const isToday = d.date === day;
+            const status = d.rest ? 'REST' : g ? 'DONE' : isToday ? 'TODAY' : '';
+            const detail = d.rest ? '' : [r && `Run ${r.km} km${r.secs ? ` · ${fmtTime(r.secs)}` : ''}`, g && 'Gym done', !r && !g && d.focus].filter(Boolean).join(' · ');
+            return (
+              <div key={d.date} className="gd-row" style={{
+                animationDelay: `${0.3 + i * 0.07}s`, display: 'flex', alignItems: 'center', gap: 14, padding: '14px 16px', borderRadius: 18,
+                background: d.rest ? 'transparent' : isToday ? 'var(--soft)' : 'var(--card)',
+                border: isToday ? '2px solid var(--ember)' : d.rest ? '1px dashed var(--line)' : '1px solid var(--line)',
+              }}>
+                <span style={{ width: 40, fontSize: 13, fontWeight: 700, color: isToday ? 'var(--ember)' : 'var(--ink-3)' }}>{d.day.toUpperCase()}</span>
+                <span style={{ flex: 1, minWidth: 0 }}>
+                  <span style={{ display: 'block', fontSize: 15, fontWeight: 700, color: d.rest ? 'var(--ink-2)' : 'var(--ink)' }}>{d.rest ? 'Rest' : d.name}</span>
+                  {detail && <span style={{ display: 'block', fontSize: 13, color: 'var(--ink-2)', marginTop: 2 }}>{detail}</span>}
+                </span>
+                <span style={{ fontSize: 12, fontWeight: 700, letterSpacing: '0.06em', color: isToday ? 'var(--ember)' : g ? 'var(--ink)' : 'var(--ink-3)' }}>{status}</span>
+              </div>
+            );
+          })}
+        </div>
+
+        {/* ── RUNS ── */}
+        <div style={{ ...card, padding: 20, display: 'flex', flexDirection: 'column', gap: 12 }}>
+          <p style={{ ...eyebrow, letterSpacing: '0.14em' }}>Morning runs</p>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 10 }}>
+            {[[best3k ? fmtTime(best3k) : '–', 'Best 3 km', true], [weekKm.toFixed(1), 'Km this week'], [String(runs.length), 'Runs logged']].map(([v, l, gold]) => (
+              <div key={l} style={{ background: 'var(--soft)', borderRadius: 18, padding: '14px 12px' }}>
+                <div className="gd-disp" style={{ fontSize: 24, fontWeight: 700, color: gold ? 'var(--ember)' : 'var(--ink)' }}>{v}</div>
+                <div style={{ ...eyebrow, marginTop: 4 }}>{l}</div>
+              </div>
+            ))}
+          </div>
+          {runs.length === 0 ? (
+            <p style={{ margin: 0, fontSize: 13, color: 'var(--ink-2)' }}>{loading ? 'Loading…' : 'No runs yet. Your first one sets the bar.'}</p>
+          ) : runs.slice().sort((a, b) => (a.date < b.date ? 1 : -1)).slice(0, 5).map((r) => (
+            <div key={r.date} style={{ display: 'flex', alignItems: 'center', gap: 12, fontSize: 14 }}>
+              <span style={{ flex: 1 }}>{new Date(r.date + 'T12:00:00').toLocaleDateString('en-NZ', { weekday: 'short', day: 'numeric', month: 'short' })}</span>
+              <span style={{ color: 'var(--ink-2)' }}>{r.km} km{r.secs ? ` · ${fmtTime(r.secs)} · ${fmtPace(r.secs, r.km)}/km` : ''}</span>
+              {r.feel && <span style={{ ...chip(false), padding: '4px 10px' }}>{r.feel}</span>}
+            </div>
+          ))}
+        </div>
+
+        <button onClick={() => router.push('/coach')} style={{
+          minHeight: 56, padding: '0 18px', borderRadius: 18, border: '1px dashed var(--line)', background: 'transparent',
+          color: 'var(--ink)', textAlign: 'left', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+        }}>
+          <span><span style={{ display: 'block', fontSize: 15, fontWeight: 600 }}>Build a one-off session</span>
+            <span style={{ display: 'block', fontSize: 13, color: 'var(--ink-2)', marginTop: 2 }}>For days off-plan</span></span>
+          <span aria-hidden="true" style={{ fontSize: 20 }}>&rsaquo;</span>
+        </button>
+      </div>
+
+      {sheet && <RunSheet userId={userId} date={day} existing={todayRun} best3k={best3k} onClose={() => setSheet(false)} onSaved={() => { setSheet(false); load(); }} />}
+      <BottomNav />
+    </div>
+  );
+}
+
+function RunSheet({ userId, date, existing, best3k, onClose, onSaved }) {
+  const [km, setKm] = useState(existing?.km ?? 3);
+  const [otherKm, setOtherKm] = useState('');
+  const [time, setTime] = useState(existing?.secs ? fmtTime(existing.secs) : '');
+  const [feel, setFeel] = useState(existing?.feel ?? 'Easy');
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  const dist = km === 'other' ? parseFloat(otherKm) : km;
+  const secs = parseRunTime(time);
+  const timeBad = time.trim() !== '' && secs === null;
+
+  async function save() {
+    if (!(dist > 0)) { setError('Pick a distance.'); return; }
+    if (timeBad) { setError('That time didn\u2019t make sense. Try 16:12.'); return; }
+    setSaving(true); setError('');
+    try {
+      await saveRun({ userId, date, km: dist, secs, feel });
+      onSaved();
+    } catch (e) {
+      setError('Run not saved. Check your connection and try again.');
+      captureError(e, { screen: 'plan', action: 'save-run' });
+    } finally { setSaving(false); }
+  }
+
+  const sel = (on) => ({ ...chip(on), minHeight: 44, padding: '0 18px', fontSize: 15 });
+  return (
+    <div onClick={onClose} style={{ position: 'fixed', inset: 0, zIndex: 300, background: 'rgba(0,0,0,0.6)', display: 'flex', alignItems: 'flex-end', justifyContent: 'center' }}>
+      <div role="dialog" aria-label="Log a run" onClick={(e) => e.stopPropagation()} style={{
+        width: '100%', maxWidth: 480, background: 'var(--card)', borderTop: '1px solid var(--line)', borderRadius: '26px 26px 0 0',
+        padding: '18px 22px calc(24px + env(safe-area-inset-bottom))', display: 'flex', flexDirection: 'column', gap: 18,
+      }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end' }}>
+          <div>
+            <p style={{ ...eyebrow, letterSpacing: '0.14em', marginBottom: 6 }}>Morning run</p>
+            <h2 className="gd-title" style={{ fontSize: 44 }}>Log run.</h2>
+          </div>
+          <button onClick={onClose} style={{ minHeight: 44, minWidth: 44, background: 'none', border: 'none', color: 'var(--ink-2)', fontSize: 14, fontWeight: 600, cursor: 'pointer' }}>Close</button>
+        </div>
+
+        <div>
+          <p style={{ ...eyebrow, letterSpacing: '0.14em', marginBottom: 10 }}>Distance</p>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            {[3, 4, 5].map((d) => <button key={d} onClick={() => setKm(d)} style={sel(km === d)}>{d} km</button>)}
+            <button onClick={() => setKm('other')} style={sel(km === 'other')}>Other</button>
+          </div>
+          {km === 'other' && (
+            <label style={{ display: 'block', marginTop: 10 }}>
+              <span style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden' }}>Distance in km</span>
+              <input inputMode="decimal" value={otherKm} onChange={(e) => setOtherKm(e.target.value)} placeholder="km, e.g. 6.5" style={field} />
+            </label>
+          )}
+        </div>
+
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 10 }}>
+          <label>
+            <span style={{ ...eyebrow, letterSpacing: '0.14em', display: 'block', marginBottom: 8 }}>Time</span>
+            <input value={time} onChange={(e) => setTime(e.target.value)} inputMode="numeric" placeholder="16:12" aria-invalid={timeBad} style={{ ...field, borderColor: timeBad ? 'var(--red)' : 'var(--line)' }} />
+          </label>
+          <div>
+            <span style={{ ...eyebrow, letterSpacing: '0.14em', display: 'block', marginBottom: 8 }}>Pace</span>
+            <div className="gd-disp" style={{ height: 56, display: 'flex', alignItems: 'center', fontSize: 24, fontWeight: 700 }}>
+              {secs && dist > 0 ? fmtPace(secs, dist) : '–'}<span style={{ fontSize: 13, fontWeight: 600, color: 'var(--ink-2)', marginLeft: 6 }}>/km</span>
+            </div>
+          </div>
+        </div>
+
+        <div>
+          <p style={{ ...eyebrow, letterSpacing: '0.14em', marginBottom: 10 }}>How did it feel?</p>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 8 }}>
+            {[['Easy', 'could chat'], ['OK', 'working'], ['Hard', 'pushing']].map(([f, hint]) => (
+              <button key={f} onClick={() => setFeel(f)} style={{ ...chip(feel === f), borderRadius: 18, minHeight: 64, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 2 }}>
+                <span style={{ fontSize: 15 }}>{f}</span><span style={{ fontSize: 12, fontWeight: 500, opacity: 0.8 }}>{hint}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {best3k && <p style={{ margin: 0, fontSize: 13, lineHeight: 1.5, color: 'var(--ink-2)' }}>Your best 3 km is {fmtTime(best3k)}. Easy runs should feel like you could talk in full sentences.</p>}
+        {error && <p role="alert" style={{ margin: 0, fontSize: 13, color: 'var(--red-ink)' }}>{error}</p>}
+
+        <button onClick={save} disabled={saving} className="gd-slant" style={{
+          minHeight: 58, border: 'none', background: 'var(--grad)', color: 'var(--on-accent)', fontSize: 16, fontWeight: 700,
+          letterSpacing: '0.04em', textTransform: 'uppercase', cursor: 'pointer', opacity: saving ? 0.7 : 1,
+        }}>{saving ? 'Saving…' : 'Save run'}</button>
+      </div>
+    </div>
+  );
+}
+
+const field = {
+  width: '100%', height: 56, boxSizing: 'border-box', borderRadius: 16, border: '1px solid var(--line)',
+  background: 'var(--soft)', color: 'var(--ink)', padding: '0 16px', fontSize: 22, fontWeight: 700,
+  fontFamily: 'var(--font-display), sans-serif',
+};

@@ -445,7 +445,7 @@ export default function ProfilePage() {
 
       {/* ── TOAST ── */}
       {notice && (
-        <div style={{ position: 'fixed', bottom: 100, left: '50%', transform: 'translateX(-50%)', zIndex: 150, background: 'var(--ai-card-1)', color: 'var(--on-dark)', fontSize: 13, fontWeight: 600, padding: '10px 18px', borderRadius: 999 }}>
+        <div style={{ position: 'fixed', bottom: 'calc(96px + env(safe-area-inset-bottom))', left: '50%', transform: 'translateX(-50%)', zIndex: 150, background: 'var(--ai-card-1)', color: 'var(--on-dark)', fontSize: 13, fontWeight: 600, padding: '10px 18px', borderRadius: 999 }}>
           {notice}
         </div>
       )}
