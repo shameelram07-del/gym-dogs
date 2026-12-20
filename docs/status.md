@@ -837,3 +837,9 @@ that have already caused real bugs. Added `docs/briefs/` with a template, this f
 approved mockups under `docs/design/`.
 Touched: `CLAUDE.md`, `docs/briefs/_TEMPLATE.md`, `docs/status.md`, `docs/design/*.html`
 Still needed: frontend push (docs only, nothing user-facing)
+
+## 20 Dec 2026 — Skip / undo on Plan
+
+- Plan tab: "I didn't run today" (skip run), "Remove this run" and "Undo skip" in the run sheet; Skip / Undo on the gym row, Start becomes "Train anyway". Week list shows SKIPPED.
+- Stored as gym logs (no API change): run skip = run log with `skipped: true`; gym skip = `planId: 'skip'`. Newest entry per day wins (`at` timestamp), so it works whether the API replaces or appends.
+- `trainingLogs()` in `src/lib/runs.js` filters skips out of Home streak, History, Progress, Profile.

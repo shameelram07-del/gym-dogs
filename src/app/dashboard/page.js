@@ -7,6 +7,7 @@ import { useMsal } from '@/lib/me';
 import BottomNav from '@/components/BottomNav';
 import QuoteCard from '@/components/QuoteCard';
 import Reveal from '@/components/Reveal';
+import { trainingLogs } from '@/lib/runs';
 import { captureError, breadcrumb } from '@/lib/monitoring';
 import { pickPlan } from '@/lib/plan';
 import { planForDay, publishToday } from '@/lib/weekPlan';
@@ -299,7 +300,7 @@ export default function DashboardPage() {
       const key = process.env.NEXT_PUBLIC_API_KEY || '';
 
       const logs = await getJson(`${API}/gymLogs?userId=${uid}`, key, 'gymLogs');
-      const allLogs = Array.isArray(logs) ? logs : [];
+      const allLogs = trainingLogs(logs); // skipped days are not training
 
       const now = new Date();
       // Week starts Monday

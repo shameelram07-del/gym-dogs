@@ -14,7 +14,10 @@ import { captureError } from '@/lib/monitoring';
 import { eyebrow, chip } from '@/lib/ui';
 import { pickPlan } from '@/lib/plan';
 import { weekDays, publishToday } from '@/lib/weekPlan';
-import { isRunLog, runFromLog, parseRunTime, fmtTime, fmtPace, saveRun } from '@/lib/runs';
+import {
+  isRunLog, runFromLog, parseRunTime, fmtTime, fmtPace, saveRun, skipRun, clearRun, setGymSkipped,
+  runStateOn, gymSkippedOn, trainingLogs,
+} from '@/lib/runs';
 
 const API = 'https://gymdogs-api-g9d0gve4angygdcj.newzealandnorth-01.azurewebsites.net/api';
 const LOGS_KEY = process.env.NEXT_PUBLIC_API_KEY;
@@ -27,6 +30,15 @@ const tickBox = (on) => ({
   display: 'flex', alignItems: 'center', justifyContent: 'center',
   background: on ? 'var(--accent)' : 'transparent', border: on ? 'none' : '2px solid var(--ink-3)', color: 'var(--on-accent)',
 });
+// A skipped item: a dashed box with a dash. Neutral on purpose, not a red X.
+const skipBox = { ...tickBox(false), border: '2px dashed var(--ink-3)', color: 'var(--ink-3)' };
+const Dash = () => (
+  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" aria-hidden="true"><path d="M6 12h12" /></svg>
+);
+const linkBtn = {
+  minHeight: 44, minWidth: 44, padding: '0 6px', background: 'none', border: 'none', color: 'var(--ink-2)',
+  fontSize: 13, fontWeight: 700, cursor: 'pointer', flexShrink: 0,
+};
 const Tick = () => (
   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12l5 5L19 7" /></svg>
 );
@@ -43,6 +55,7 @@ export default function PlanPage() {
   const [sheet, setSheet] = useState(false);
   const [starting, setStarting] = useState(false);
   const [startError, setStartError] = useState('');
+  const [skipping, setSkipping] = useState(false);
   // Everything here depends on today's date on THIS phone. The page is built
   // ahead of time on a server with another date, so draw it only once mounted;
   // otherwise React sees two different pages and throws a hydration error.
@@ -83,15 +96,21 @@ export default function PlanPage() {
   }
 
   const week = weekDays();
-  const runs = logs.map(runFromLog).filter(Boolean);
+  // `logs` holds everything saved, skips included; `train` is only real training.
+  const train = trainingLogs(logs);
+  const runs = train.map(runFromLog).filter(Boolean);
   const runOn = (date) => runs.find((r) => r.date === date) || null;
-  const gymOn = (date) => logs.some((l) => l.date === date && !isRunLog(l));
+  const runSkipped = (date) => !!runStateOn(logs, date)?.skipped;
+  const gymOn = (date) => train.some((l) => l.date === date && !isRunLog(l));
+  const gymSkipped = (date) => !gymOn(date) && gymSkippedOn(logs, date);
   const trainingDays = week.filter((d) => !d.rest);
   const doneDays = trainingDays.filter((d) => gymOn(d.date)).length;
   const weekKm = week.reduce((a, d) => a + (runOn(d.date)?.km || 0), 0);
   const today = week.find((d) => d.date === day) || week[0];
   const todayRun = runOn(day);
   const todayGym = gymOn(day);
+  const todayRunSkipped = runSkipped(day);
+  const todayGymSkipped = gymSkipped(day);
   const published = activePlan && activePlan.date === day;
   const best3k = runs.filter((r) => r.km >= 3 && r.secs).reduce((b, r) => {
     const t = r.secs * (3 / r.km); return b === null || t < b ? t : b;
@@ -108,6 +127,17 @@ export default function PlanPage() {
       setStartError(e.message || 'Could not start today\u2019s session.');
       captureError(e, { screen: 'plan', action: 'publish-today' });
     } finally { setStarting(false); }
+  }
+
+  async function toggleGymSkip() {
+    setStartError(''); setSkipping(true);
+    try {
+      await setGymSkipped({ userId, date: day, skipped: !todayGymSkipped });
+      await load();
+    } catch (e) {
+      setStartError('Couldn\u2019t save that. Check your connection and try again.');
+      captureError(e, { screen: 'plan', action: 'skip-gym' });
+    } finally { setSkipping(false); }
   }
 
   const word = today.rest ? 'Rest.' : `${today.name}.`;
@@ -149,29 +179,42 @@ export default function PlanPage() {
           ) : (
             <>
               <button onClick={() => setSheet(true)} style={{ ...row, width: '100%', border: 'none', color: 'var(--ink)', textAlign: 'left', cursor: 'pointer', minHeight: 64 }}>
-                <span style={tickBox(!!todayRun)}>{todayRun && <Tick />}</span>
+                {todayRunSkipped ? <span style={skipBox}><Dash /></span> : <span style={tickBox(!!todayRun)}>{todayRun && <Tick />}</span>}
                 <span style={{ flex: 1, minWidth: 0 }}>
                   <span style={{ display: 'block', fontSize: 15, fontWeight: 600 }}>Morning run &middot; 3 km</span>
                   <span style={{ display: 'block', fontSize: 13, color: 'var(--ink-2)', marginTop: 2 }}>
-                    {todayRun ? `${todayRun.km} km${todayRun.secs ? ` · ${fmtTime(todayRun.secs)} · ${fmtPace(todayRun.secs, todayRun.km)} /km` : ''}${todayRun.feel ? ` · ${todayRun.feel}` : ''}` : `${today.run}. Tap to log`}
+                    {todayRun ? `${todayRun.km} km${todayRun.secs ? ` · ${fmtTime(todayRun.secs)} · ${fmtPace(todayRun.secs, todayRun.km)} /km` : ''}${todayRun.feel ? ` · ${todayRun.feel}` : ''}` : todayRunSkipped ? 'Skipped today. Tap to change' : `${today.run}. Tap to log`}
                   </span>
                 </span>
-                <span style={{ fontSize: 13, fontWeight: 700 }}>{todayRun ? 'Edit' : 'Log'}</span>
+                <span style={{ fontSize: 13, fontWeight: 700 }}>{todayRun || todayRunSkipped ? 'Edit' : 'Log'}</span>
               </button>
               <div style={row}>
-                <span style={tickBox(todayGym)}>{todayGym && <Tick />}</span>
+                {todayGymSkipped ? <span style={skipBox}><Dash /></span> : <span style={tickBox(todayGym)}>{todayGym && <Tick />}</span>}
                 <span style={{ flex: 1, minWidth: 0 }}>
                   <span style={{ display: 'block', fontSize: 15, fontWeight: 600 }}>Gym &middot; {today.name}</span>
                   <span style={{ display: 'block', fontSize: 13, color: 'var(--ink-2)', marginTop: 2 }}>
-                    {today.exercises.slice(0, 2).map((e) => e.name).join(', ')} + {today.exercises.length - 2} more
+                    {todayGymSkipped ? 'Skipped today' : `${today.exercises.slice(0, 2).map((e) => e.name).join(', ')} + ${today.exercises.length - 2} more`}
                   </span>
                 </span>
+                {!todayGym && (
+                  <button onClick={toggleGymSkip} disabled={skipping || !userId} style={{ ...linkBtn, opacity: skipping ? 0.6 : 1 }}>
+                    {skipping ? '…' : todayGymSkipped ? 'Undo' : 'Skip'}
+                  </button>
+                )}
               </div>
+              {todayGymSkipped && (
+                <p style={{ margin: 0, fontSize: 14, lineHeight: 1.5, color: 'var(--ink-2)' }}>
+                  Fine. One day off doesn&rsquo;t undo the work. Back at it tomorrow.
+                </p>
+              )}
               <button onClick={startGym} disabled={starting || !userId} className="gd-slant" style={{
-                minHeight: 58, border: 'none', background: 'var(--grad)', color: 'var(--on-accent)', fontSize: 16, fontWeight: 700,
+                minHeight: 58, fontSize: 16, fontWeight: 700,
+                ...(todayGymSkipped
+                  ? { background: 'var(--soft)', border: 'none', color: 'var(--ink)' }
+                  : { border: 'none', background: 'var(--grad)', color: 'var(--on-accent)' }),
                 letterSpacing: '0.04em', textTransform: 'uppercase', cursor: 'pointer', opacity: starting ? 0.7 : 1,
               }}>
-                {starting ? 'Starting…' : todayGym ? 'Open today\u2019s session' : 'Start gym session'}
+                {starting ? 'Starting…' : todayGym ? 'Open today\u2019s session' : todayGymSkipped ? 'Train anyway' : 'Start gym session'}
               </button>
               {startError && <p role="alert" style={{ margin: 0, fontSize: 13, color: 'var(--red-ink)' }}>{startError}</p>}
             </>
@@ -183,8 +226,12 @@ export default function PlanPage() {
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: -8 }}>
           {week.map((d, i) => {
             const r = runOn(d.date); const g = gymOn(d.date); const isToday = d.date === day;
-            const status = d.rest ? 'REST' : g ? 'DONE' : isToday ? 'TODAY' : '';
-            const detail = d.rest ? '' : [r && `Run ${r.km} km${r.secs ? ` · ${fmtTime(r.secs)}` : ''}`, g && 'Gym done', !r && !g && d.focus].filter(Boolean).join(' · ');
+            const rs = !r && runSkipped(d.date); const gs = gymSkipped(d.date);
+            const status = d.rest ? 'REST' : g ? 'DONE' : gs ? 'SKIPPED' : isToday ? 'TODAY' : '';
+            const detail = d.rest ? '' : [
+              r && `Run ${r.km} km${r.secs ? ` · ${fmtTime(r.secs)}` : ''}`, rs && 'Run skipped',
+              g && 'Gym done', gs && 'Gym skipped', !r && !rs && !g && !gs && d.focus,
+            ].filter(Boolean).join(' · ');
             return (
               <div key={d.date} className="gd-row" style={{
                 animationDelay: `${0.3 + i * 0.07}s`, display: 'flex', alignItems: 'center', gap: 14, padding: '14px 16px', borderRadius: 18,
@@ -196,7 +243,7 @@ export default function PlanPage() {
                   <span style={{ display: 'block', fontSize: 15, fontWeight: 700, color: d.rest ? 'var(--ink-2)' : 'var(--ink)' }}>{d.rest ? 'Rest' : d.name}</span>
                   {detail && <span style={{ display: 'block', fontSize: 13, color: 'var(--ink-2)', marginTop: 2 }}>{detail}</span>}
                 </span>
-                <span style={{ fontSize: 12, fontWeight: 700, letterSpacing: '0.06em', color: isToday ? 'var(--ember)' : g ? 'var(--ink)' : 'var(--ink-3)' }}>{status}</span>
+                <span style={{ fontSize: 12, fontWeight: 700, letterSpacing: '0.06em', color: g ? 'var(--ink)' : gs ? 'var(--ink-3)' : isToday ? 'var(--ember)' : 'var(--ink-3)' }}>{status}</span>
               </div>
             );
           })}
@@ -234,18 +281,19 @@ export default function PlanPage() {
         </button>
       </div>
 
-      {sheet && <RunSheet userId={userId} date={day} existing={todayRun} best3k={best3k} onClose={() => setSheet(false)} onSaved={() => { setSheet(false); load(); }} />}
+      {sheet && <RunSheet userId={userId} date={day} existing={todayRun} skipped={todayRunSkipped} best3k={best3k} onClose={() => setSheet(false)} onSaved={() => { setSheet(false); load(); }} />}
       <BottomNav />
     </div>
   );
 }
 
-function RunSheet({ userId, date, existing, best3k, onClose, onSaved }) {
+function RunSheet({ userId, date, existing, skipped, best3k, onClose, onSaved }) {
   const [km, setKm] = useState(existing?.km ?? 3);
   const [otherKm, setOtherKm] = useState('');
   const [time, setTime] = useState(existing?.secs ? fmtTime(existing.secs) : '');
   const [feel, setFeel] = useState(existing?.feel ?? 'Easy');
   const [saving, setSaving] = useState(false);
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const dist = km === 'other' ? parseFloat(otherKm) : km;
   const secs = parseRunTime(time);
@@ -262,6 +310,20 @@ function RunSheet({ userId, date, existing, best3k, onClose, onSaved }) {
       setError('Run not saved. Check your connection and try again.');
       captureError(e, { screen: 'plan', action: 'save-run' });
     } finally { setSaving(false); }
+  }
+
+  // The second action: skip a run you didn't do, or undo one logged or skipped by mistake.
+  const alt = existing
+    ? { label: 'Remove this run', act: () => clearRun({ userId, date }), what: 'clear-run' }
+    : skipped
+      ? { label: 'Undo skip', act: () => clearRun({ userId, date }), what: 'clear-run' }
+      : { label: 'I didn\u2019t run today', act: () => skipRun({ userId, date }), what: 'skip-run' };
+  async function doAlt() {
+    setBusy(true); setError('');
+    try { await alt.act(); onSaved(); } catch (e) {
+      setError('Couldn\u2019t save that. Check your connection and try again.');
+      captureError(e, { screen: 'plan', action: alt.what });
+    } finally { setBusy(false); }
   }
 
   const sel = (on) => ({ ...chip(on), minHeight: 44, padding: '0 18px', fontSize: 15 });
@@ -323,7 +385,11 @@ function RunSheet({ userId, date, existing, best3k, onClose, onSaved }) {
         <button onClick={save} disabled={saving} className="gd-slant" style={{
           minHeight: 58, border: 'none', background: 'var(--grad)', color: 'var(--on-accent)', fontSize: 16, fontWeight: 700,
           letterSpacing: '0.04em', textTransform: 'uppercase', cursor: 'pointer', opacity: saving ? 0.7 : 1,
-        }}>{saving ? 'Saving…' : 'Save run'}</button>
+        }}>{saving ? 'Saving…' : existing ? 'Save changes' : 'Save run'}</button>
+        <button onClick={doAlt} disabled={busy || saving} style={{
+          minHeight: 48, marginTop: -6, background: 'none', border: 'none', color: 'var(--ink-2)', fontSize: 14, fontWeight: 600,
+          cursor: 'pointer', opacity: busy ? 0.6 : 1,
+        }}>{busy ? 'Saving…' : alt.label}</button>
       </div>
     </div>
   );

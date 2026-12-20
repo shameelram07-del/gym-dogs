@@ -6,9 +6,51 @@
 const API = 'https://gymdogs-api-g9d0gve4angygdcj.newzealandnorth-01.azurewebsites.net/api/gymLogs';
 const KEY = process.env.NEXT_PUBLIC_API_KEY;
 export const RUN_PLAN_ID = 'run';
+export const SKIP_PLAN_ID = 'skip';
 const RUN_EX_IDX = 900;
+const SKIP_EX_IDX = 901;
 
 export const isRunLog = (log) => !!log && (log.planId === RUN_PLAN_ID || log.exName === 'Morning run');
+export const isSkipLog = (log) => !!log && log.planId === SKIP_PLAN_ID;
+
+// A day's run or skip can be saved more than once (logged, then undone, then
+// skipped). Whether the server replaces or keeps old entries, the newest one
+// wins: each entry carries its own save time, `at`.
+const firstSet = (log) => { try { return JSON.parse(log.sets_data || '[]')[0] || {}; } catch (e) { return {}; } };
+const latestBy = (logs) => logs.reduce((best, l) => (!best || (firstSet(l).at || 0) >= (firstSet(best).at || 0) ? l : best), null);
+
+/** The current run state for a date: { run } | { skipped: true } | null. */
+export function runStateOn(logs, date) {
+  const l = latestBy(logs.filter((x) => isRunLog(x) && x.date === date));
+  if (!l) return null;
+  const s = firstSet(l);
+  if (s.skipped) return { skipped: true };
+  const run = runFromLog(l);
+  return run ? { run } : null;
+}
+
+/** Whether the gym session was skipped on a date (newest skip entry wins). */
+export function gymSkippedOn(logs, date) {
+  const l = latestBy(logs.filter((x) => isSkipLog(x) && x.date === date));
+  return !!(l && firstSet(l).skipped);
+}
+
+/**
+ * Only the logs that are real training: drops skip records, and every run
+ * entry for a day except its newest, and that one too if it was skipped or
+ * undone. Streaks, History, Progress and Profile all count from this.
+ */
+export function trainingLogs(logs) {
+  const list = Array.isArray(logs) ? logs : [];
+  const keepRun = new Set();
+  const dates = [...new Set(list.filter(isRunLog).map((l) => l.date))];
+  for (const d of dates) {
+    const l = latestBy(list.filter((x) => isRunLog(x) && x.date === d));
+    const s = l ? firstSet(l) : {};
+    if (l && !s.skipped && parseFloat(s.km) > 0) keepRun.add(l);
+  }
+  return list.filter((l) => !isSkipLog(l) && (!isRunLog(l) || keepRun.has(l)));
+}
 
 /**
  * Read a run time however it was typed (Postel's law): "16:12", "16.12",
@@ -36,7 +78,7 @@ export function runFromLog(log) {
   try {
     const s = JSON.parse(log.sets_data || '[]')[0] || {};
     const km = parseFloat(s.km); const secs = parseFloat(s.secs);
-    if (!(km > 0)) return null;
+    if (s.skipped || !(km > 0)) return null;
     return { date: log.date, km, secs: secs > 0 ? secs : null, feel: s.feel || null };
   } catch (e) {
     console.warn('runs: unreadable run log', log.id, e);
@@ -44,15 +86,31 @@ export function runFromLog(log) {
   }
 }
 
-/** Save one run. Throws with a reason if the server refuses. */
-export async function saveRun({ userId, date, km, secs, feel }) {
+async function post(body) {
   const res = await fetch(API, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'x-functions-key': KEY || '' },
-    body: JSON.stringify({
-      userId, planId: RUN_PLAN_ID, planName: 'Morning run', date, exIdx: RUN_EX_IDX, exName: 'Morning run',
-      sets_data: JSON.stringify([{ km, secs, feel, done: true }]),
-    }),
+    body: JSON.stringify(body),
   });
-  if (!res.ok) throw new Error(`Run not saved (${res.status})`);
+  if (!res.ok) throw new Error(`Not saved (${res.status})`);
 }
+
+const runBody = (userId, date, set) => ({
+  userId, planId: RUN_PLAN_ID, planName: 'Morning run', date, exIdx: RUN_EX_IDX, exName: 'Morning run',
+  sets_data: JSON.stringify([{ ...set, at: Date.now() }]),
+});
+
+/** Save one run. Throws with a reason if the server refuses. */
+export const saveRun = ({ userId, date, km, secs, feel }) => post(runBody(userId, date, { km, secs, feel, done: true }));
+
+/** Mark the day's run as skipped ("didn't go today"). */
+export const skipRun = ({ userId, date, reason }) => post(runBody(userId, date, { km: 0, skipped: true, reason: reason || null }));
+
+/** Undo a logged or skipped run: the day goes back to "not logged yet". */
+export const clearRun = ({ userId, date }) => post(runBody(userId, date, { km: 0, cleared: true }));
+
+/** Skip, or un-skip, the day's gym session. */
+export const setGymSkipped = ({ userId, date, skipped }) => post({
+  userId, planId: SKIP_PLAN_ID, planName: 'Skipped', date, exIdx: SKIP_EX_IDX, exName: 'Skipped gym',
+  sets_data: JSON.stringify([{ skipped: !!skipped, at: Date.now() }]),
+});

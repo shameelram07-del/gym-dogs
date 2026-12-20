@@ -7,6 +7,7 @@ import { useMsal } from '@/lib/me';
 import BottomNav from '@/components/BottomNav';
 import Reveal from '@/components/Reveal';
 import { heatLevel, heatMax, heatStyle } from '@/lib/heat';
+import { trainingLogs } from '@/lib/runs';
 import { captureError } from '@/lib/monitoring';
 import { eyebrow } from '@/lib/ui';
 
@@ -66,7 +67,7 @@ export default function HistoryPage() {
     (async () => {
       try {
         const res = await fetch(`${API_URL}?userId=${userId}`, { headers: { 'x-functions-key': API_KEY } });
-        if (res.ok) { const d = await res.json(); setLogs(Array.isArray(d) ? d.filter(x => x.date) : []); }
+        if (res.ok) { const d = await res.json(); setLogs(trainingLogs(d).filter(x => x.date)); }
         else captureError(new Error(`gymLogs failed (${res.status})`), {
           screen: 'history', action: 'load-logs', endpoint: 'gymLogs', status: res.status,
         });

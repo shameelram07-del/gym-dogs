@@ -6,6 +6,7 @@ import { useMsal } from '@/lib/me';
 import BottomNav from '@/components/BottomNav';
 import ThemeToggle from '@/components/ThemeToggle';
 import Reveal from '@/components/Reveal';
+import { trainingLogs } from '@/lib/runs';
 import { captureError } from '@/lib/monitoring';
 import { eyebrow, cardStyle } from '@/lib/ui';
 import { prCount } from '@/lib/prs';
@@ -164,7 +165,7 @@ export default function ProfilePage() {
         if (res.ok) {
           const raw = await res.json();
           // An empty database can come back as {} rather than [].
-          const data = Array.isArray(raw) ? raw : [];
+          const data = trainingLogs(raw); // skipped days are not training
           setLogs(data);
           setJoinDate(getJoinDate(data));
         }

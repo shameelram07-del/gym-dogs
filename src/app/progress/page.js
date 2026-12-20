@@ -8,6 +8,7 @@ import { useMsal } from '@/lib/me';
 import BottomNav from '@/components/BottomNav';
 import QuoteCard from '@/components/QuoteCard';
 import Reveal from '@/components/Reveal';
+import { trainingLogs } from '@/lib/runs';
 import { captureError } from '@/lib/monitoring';
 import { eyebrow, cardStyle } from '@/lib/ui';
 import { personalBests } from '@/lib/prs';
@@ -263,7 +264,7 @@ export default function ProgressPage() {
         const res = await fetch(`${API_URL}?userId=${userId}`, { headers: { 'x-functions-key': API_KEY } });
         // An empty database can come back as {} rather than [], and every
         // chart below loops over this, so anything that isn't a list is none.
-        if (res.ok) { const d = await res.json(); setLogs(Array.isArray(d) ? d : []); }
+        if (res.ok) { const d = await res.json(); setLogs(trainingLogs(d)); }
         else captureError(new Error(`gymLogs failed (${res.status})`), {
           screen: 'progress', action: 'load-logs', endpoint: 'gymLogs', status: res.status,
         });
