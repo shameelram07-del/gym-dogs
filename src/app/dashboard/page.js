@@ -7,7 +7,8 @@ import { useMsal } from '@/lib/me';
 import BottomNav from '@/components/BottomNav';
 import QuoteCard from '@/components/QuoteCard';
 import Reveal from '@/components/Reveal';
-import { trainingLogs } from '@/lib/runs';
+import { trainingLogs, sorenessOn, saveSoreness, SORENESS } from '@/lib/runs';
+import { chip as chipStyle } from '@/lib/ui';
 import { readiness as readinessOf, goalCheck } from '@/lib/gymDaddy';
 import GymDaddyCard from '@/components/GymDaddyCard';
 import { captureError, breadcrumb } from '@/lib/monitoring';
@@ -237,7 +238,9 @@ export default function DashboardPage() {
   const [coachLoading, setCoachLoading] = useState(false);
   const [askedWhy, setAskedWhy]     = useState(false);
   const [readiness, setReadiness]   = useState(null);
-  const [gd, setGd]                 = useState(null); // Gym Daddy: { ready, goals }
+  const [gdBase, setGdBase]         = useState(null); // Gym Daddy inputs: { logs, weighIns, goalWeight }
+  const [sore, setSore]             = useState(null); // this morning's check-in: 'none' | 'bit' | 'very' | null
+  const [soreError, setSoreError]   = useState('');
   const [showSetup, setShowSetup]   = useState(false); // gentle onboarding nudge
   const [sessionOpen, setSessionOpen] = useState(false); // expandable exercise list
   const [starting, setStarting] = useState(false);
@@ -367,9 +370,10 @@ export default function DashboardPage() {
       if (profile && !profile.error) {
         // Readiness and goals are worked out from real training, every load
         // (the old profile.readiness was a stored number nothing updated).
-        const ready = readinessOf(allLogs, todayISO());
-        setReadiness(ready.score);
-        setGd({ ready, goals: goalCheck({ logs: allLogs, weighIns: profile.weighIns || [], goalWeight: profile.goalWeight, today: todayISO() }) });
+        const soreToday = sorenessOn(Array.isArray(logs) ? logs : [], todayISO());
+        setSore(soreToday);
+        setReadiness(readinessOf(allLogs, todayISO(), { soreness: soreToday }).score);
+        setGdBase({ logs: allLogs, weighIns: profile.weighIns || [], goalWeight: profile.goalWeight });
         if (profile.name && profile.name.length < 50 && !looksLikeGuid(profile.name)) {
           setUserName(titleCase(profile.name));
         }
@@ -465,6 +469,19 @@ export default function DashboardPage() {
   const todayStr = toLocalISO(today);
   const planIsToday = planDate === todayStr && !isStaleWeekPublish(todayPlan, todayStr);
   const publishedToday = planIsToday ? todayPlan : null;
+  // Gym Daddy, worked out on every render so a check-in tap updates it at once.
+  const gd = gdBase ? {
+    ready: readinessOf(gdBase.logs, todayStr, { soreness: sore }),
+    goals: goalCheck({ logs: gdBase.logs, weighIns: gdBase.weighIns, goalWeight: gdBase.goalWeight, today: todayStr }),
+  } : null;
+  async function checkIn(level) {
+    const before = sore;
+    setSore(level); setSoreError('');
+    try { await saveSoreness({ userId, date: todayStr, soreness: level }); } catch (e) {
+      setSore(before); setSoreError('Not saved. Check your connection and try again.');
+      captureError(e, { screen: 'dashboard', action: 'soreness-checkin', endpoint: 'gymLogs' });
+    }
+  }
   // Nothing published for today? Fall back to the 5-day plan's session, so a
   // weekday is never a blank "Rest day"; Start publishes it (Dec 2026).
   const weekPlanned = publishedToday ? null : planForDate(todayStr);
@@ -680,7 +697,18 @@ export default function DashboardPage() {
           <Reveal delay={180}>
             <GymDaddyCard ready={gd.ready} headline={gd.ready.advice}
               detail={gd.ready.why.length ? `Why: ${gd.ready.why.join(', ').toLowerCase()}.` : ''}
-              goals={gd.goals} style={{ marginBottom: 14 }} />
+              goals={gd.goals} style={{ marginBottom: 14 }}>
+              <div>
+                <p style={{ margin: '0 0 8px', fontSize: 13, fontWeight: 600, color: 'var(--ink-2)' }}>How sore are you today?</p>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 8 }}>
+                  {SORENESS.map(([k, label]) => (
+                    <button key={k} onClick={() => checkIn(k)} aria-pressed={sore === k}
+                      style={{ ...chipStyle(sore === k), minHeight: 44, padding: '0 8px', fontSize: 14 }}>{label}</button>
+                  ))}
+                </div>
+                {soreError && <p role="alert" style={{ margin: '8px 0 0', fontSize: 13, color: 'var(--red-ink)' }}>{soreError}</p>}
+              </div>
+            </GymDaddyCard>
           </Reveal>
         )}
 

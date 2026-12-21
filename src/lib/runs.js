@@ -12,6 +12,11 @@ const SKIP_EX_IDX = 901;
 
 export const isRunLog = (log) => !!log && (log.planId === RUN_PLAN_ID || log.exName === 'Morning run');
 export const isSkipLog = (log) => !!log && log.planId === SKIP_PLAN_ID;
+// Morning check-in (soreness), also stored as a gym log so no API change is needed.
+export const CHECKIN_PLAN_ID = 'checkin';
+const CHECKIN_EX_IDX = 902;
+export const SORENESS = [['none', 'None'], ['bit', 'A bit'], ['very', 'Very sore']];
+export const isCheckinLog = (log) => !!log && log.planId === CHECKIN_PLAN_ID;
 
 // A day's run or skip can be saved more than once (logged, then undone, then
 // skipped). Whether the server replaces or keeps old entries, the newest one
@@ -35,6 +40,13 @@ export function gymSkippedOn(logs, date) {
   return !!(l && firstSet(l).skipped);
 }
 
+/** Today's soreness: 'none' | 'bit' | 'very' | null if not checked in. Newest wins. */
+export function sorenessOn(logs, date) {
+  const l = latestBy((Array.isArray(logs) ? logs : []).filter((x) => isCheckinLog(x) && x.date === date));
+  const v = l ? firstSet(l).soreness : null;
+  return SORENESS.some(([k]) => k === v) ? v : null;
+}
+
 /**
  * Only the logs that are real training: drops skip records, and every run
  * entry for a day except its newest, and that one too if it was skipped or
@@ -49,7 +61,7 @@ export function trainingLogs(logs) {
     const s = l ? firstSet(l) : {};
     if (l && !s.skipped && parseFloat(s.km) > 0) keepRun.add(l);
   }
-  return list.filter((l) => !isSkipLog(l) && (!isRunLog(l) || keepRun.has(l)));
+  return list.filter((l) => !isSkipLog(l) && !isCheckinLog(l) && (!isRunLog(l) || keepRun.has(l)));
 }
 
 /**
@@ -113,4 +125,10 @@ export const clearRun = ({ userId, date }) => post(runBody(userId, date, { km: 0
 export const setGymSkipped = ({ userId, date, skipped }) => post({
   userId, planId: SKIP_PLAN_ID, planName: 'Skipped', date, exIdx: SKIP_EX_IDX, exName: 'Skipped gym',
   sets_data: JSON.stringify([{ skipped: !!skipped, at: Date.now() }]),
+});
+
+/** Save the morning soreness check-in. */
+export const saveSoreness = ({ userId, date, soreness }) => post({
+  userId, planId: CHECKIN_PLAN_ID, planName: 'Check-in', date, exIdx: CHECKIN_EX_IDX, exName: 'Morning check-in',
+  sets_data: JSON.stringify([{ soreness, at: Date.now() }]),
 });

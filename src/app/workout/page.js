@@ -12,7 +12,7 @@ import { captureError, breadcrumb } from '@/lib/monitoring';
 import { eyebrow } from '@/lib/ui';
 import { COACH_ID } from '@/lib/coach';
 import { pickPlan } from '@/lib/plan';
-import { trainingLogs } from '@/lib/runs';
+import { trainingLogs, sorenessOn } from '@/lib/runs';
 import { readiness as readinessOf, goalCheck, liveComment, finishContext } from '@/lib/gymDaddy';
 import GymDaddyCard from '@/components/GymDaddyCard';
 
@@ -189,6 +189,7 @@ export default function WorkoutPage() {
   const [lastSession, setLastSession] = useState({});
   // Gym Daddy: all past training (for readiness) and the weight goal.
   const [history, setHistory] = useState(null); // null until loaded
+  const [soreToday, setSoreToday] = useState(null);
   const [bodyData, setBodyData] = useState({ weighIns: [], goalWeight: null });
   const [activeExIdx, setActiveExIdx] = useState(0);
   const [saving, setSaving] = useState(false);
@@ -259,7 +260,9 @@ export default function WorkoutPage() {
       try {
         const res = await fetch(`${API_URL}?userId=${userId}`, { headers: { 'x-functions-key': API_KEY } });
         if (!res.ok) throw new Error(`gymLogs history failed (${res.status})`);
-        setHistory(trainingLogs(await res.json()));
+        const raw = await res.json();
+        setSoreToday(sorenessOn(Array.isArray(raw) ? raw : [], todayISO()));
+        setHistory(trainingLogs(raw));
       } catch (e) {
         captureError(e, { screen: 'workout', action: 'load-history', endpoint: 'gymLogs' });
       }
@@ -589,7 +592,7 @@ export default function WorkoutPage() {
   const getAICoachNote = async (summary) => {
     setCoachNoteLoading(true);
     try {
-      const ctx = finishContext({ ready: readinessOf(history || [], SESSION_DAY), goals: goalCheck({ logs: history || [], ...bodyData, today: SESSION_DAY }) });
+      const ctx = finishContext({ ready: readinessOf(history || [], SESSION_DAY, { soreness: soreToday }), goals: goalCheck({ logs: history || [], ...bodyData, today: SESSION_DAY }) });
       const p = `You are Gym Daddy, ${userName}'s coach. ${userName} just finished a ${activePlan.name} session. ${summary}. ${ctx} Goals: get stronger, lean out, improve 3 km run pace. Write a short, warm, direct post-session note that says how today moved those goals. 2-3 sentences. No emojis.`;
       const res = await fetch(AI_COACH_URL, {
         method: 'POST',
@@ -758,7 +761,7 @@ export default function WorkoutPage() {
   const lastData = formatLast(activeExIdx);
 
   // Gym Daddy, worked out fresh on every render, so every tick or edit re-words it.
-  const gdReady = history ? readinessOf(history, SESSION_DAY) : null;
+  const gdReady = history ? readinessOf(history, SESSION_DAY, { soreness: soreToday }) : null;
   const gdNow = liveComment({ exercises, logs, lastSession, activeIdx: activeExIdx, ready: gdReady });
 
   return (

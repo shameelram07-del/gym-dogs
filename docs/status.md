@@ -855,3 +855,9 @@ Still needed: frontend push (docs only, nothing user-facing)
 - `weekPlan.js`: each day's rows are slots with 3 options; week A/B/C rotates from Mon 21 Dec 2026 (`rotationFor`), dates before that use A. Plan header shows "Week X of 3". Extra lateral raises on Pull and Hams days (shoulder width, per the goal photo).
 - New library entries from gym photos: Plate-Loaded Chest-Supported Row (Leverage Row), Plate-Loaded Preacher Curl (#53), Triceps Press Machine, Abdominal Crunch Machine.
 - Gym Daddy strength comparison window widened to 35 days so a lift repeated every third week still compares.
+
+## 22 Dec 2026 — Soreness check-in
+
+- Today: "How sore are you today?" None / A bit / Very sore inside the Gym Daddy card. Stored as a gym log (`planId: 'checkin'`, exIdx 902, newest wins), filtered out of training by `trainingLogs()`. No API change.
+- `readiness(logs, today, { soreness })`: none +2, a bit −6, very −15; very sore tells Train to match last time, not beat it.
+- Next: Oura readiness + sleep via Shameel's Vision app API (needs its endpoint and a key stored in Azure, plus a backend deploy).

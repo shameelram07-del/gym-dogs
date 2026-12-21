@@ -11,7 +11,7 @@ const R = 20;
 const CIRC = 2 * Math.PI * R;
 const TONE = { up: '\u2191', down: '\u2193', flat: '\u2192', none: '\u00b7' };
 
-export default function GymDaddyCard({ ready, headline, detail, goals, live = false, style }) {
+export default function GymDaddyCard({ ready, headline, detail, goals, live = false, style, children }) {
   return (
     <div style={{
       background: 'var(--card)', border: '1px solid var(--line)', borderRadius: 26, padding: 18,
@@ -40,6 +40,7 @@ export default function GymDaddyCard({ ready, headline, detail, goals, live = fa
         </div>
       </div>
       {detail && <p key={detail} className="gd-row" style={{ margin: 0, fontSize: 14, lineHeight: 1.5, color: 'var(--ink-2)' }}>{detail}</p>}
+      {children}
       {goals && goals.length > 0 && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10, paddingTop: 12, borderTop: '1px solid var(--line)' }}>
           {goals.map((g) => (
@@ -55,7 +56,7 @@ export default function GymDaddyCard({ ready, headline, detail, goals, live = fa
           ))}
         </div>
       )}
-      {ready && !live && <p style={{ margin: 0, fontSize: 11, color: 'var(--ink-3)' }}>Readiness comes from your training load: days in a row, recent sets and how your runs felt. Not sleep or heart rate.</p>}
+      {ready && !live && <p style={{ margin: 0, fontSize: 11, color: 'var(--ink-3)' }}>Readiness comes from your training load (days in a row, recent sets, how your runs felt) and this check-in. Not sleep or heart rate yet.</p>}
     </div>
   );
 }

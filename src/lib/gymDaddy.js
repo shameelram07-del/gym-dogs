@@ -9,7 +9,7 @@
 // Comments are built from the numbers, not an AI call, so they change the
 // instant a set is ticked and still work when a network blocks the AI.
 
-import { isRunLog, isSkipLog, runFromLog, fmtPace } from '@/lib/runs';
+import { isRunLog, isSkipLog, isCheckinLog, runFromLog, fmtPace } from '@/lib/runs';
 import { weightTrend } from '@/lib/nutrition';
 
 // ── dates (local, noon-anchored so no time zone can tip a day over) ──
@@ -20,7 +20,7 @@ const daysBetween = (a, b) => Math.round((at(b) - at(a)) / 86400000);
 
 const setsOf = (log) => { try { const s = JSON.parse(log.sets_data || '[]'); return Array.isArray(s) ? s : []; } catch (e) { return []; } };
 const num = (v) => { const n = parseFloat(v); return isFinite(n) ? n : 0; };
-const isGym = (l) => l && l.date && !isRunLog(l) && !isSkipLog(l);
+const isGym = (l) => l && l.date && !isRunLog(l) && !isSkipLog(l) && !isCheckinLog(l);
 const doneSets = (log) => setsOf(log).filter((s) => s && (s.done || num(s.reps) > 0)).length;
 // Epley estimate of a one-rep max: compares 60 kg x 10 against 65 kg x 6 fairly.
 const e1rm = (kg, reps) => (kg > 0 && reps > 0 ? kg * (1 + reps / 30) : 0);
@@ -43,9 +43,27 @@ const LABELS = [
 /**
  * @param {object[]} logs  gym logs (skips already filtered out, or not; both work)
  * @param {string}   today ISO date
- * @returns {{score:number,label:string,advice:string,why:string[]}}
+ * @param {{soreness?:'none'|'bit'|'very'|null}} [checkin] this morning's check-in
+ * @returns {{score:number,label:string,advice:string,why:string[],soreness:string|null}}
  */
-export function readiness(logs, today) {
+export function readiness(logs, today, checkin = {}) {
+  const sore = checkin.soreness || null;
+  const r = loadReadiness(logs, today);
+  if (!sore) return { ...r, soreness: null };
+  let score = r.score;
+  const why = [...r.why];
+  if (sore === 'bit') { score -= 6; why.push('a bit sore'); }
+  if (sore === 'very') { score -= 15; why.push('very sore'); }
+  if (sore === 'none') { score += 2; why.push('not sore'); }
+  score = Math.max(35, Math.min(98, Math.round(score)));
+  const [, label, advice] = LABELS.find(([min]) => score >= min);
+  return {
+    score, label, why, soreness: sore,
+    advice: sore === 'very' ? 'Very sore: keep last week\u2019s weights, leave 2 reps spare, easy run or a walk.' : advice,
+  };
+}
+
+function loadReadiness(logs, today) {
   const list = (Array.isArray(logs) ? logs : []).filter((l) => l && l.date && !isSkipLog(l) && l.date < today);
   const trainedOn = new Set(list.filter((l) => isGym(l) || runFromLog(l)).map((l) => l.date));
   const why = [];
@@ -206,10 +224,10 @@ export function liveComment({ exercises, logs, lastSession, activeIdx, ready }) 
   if (!ticked.length) {
     const t = topSet(prev);
     let headline;
-    if (!done && ready) headline = `Readiness ${ready.score}: ${ready.label.toLowerCase()}.`;
+    if (!done && ready) headline = `Readiness ${ready.score}: ${ready.label.toLowerCase()}${ready.soreness === 'very' ? ', and sore' : ''}.`;
     else headline = `Next: ${cur.name}.`;
     const target = t.e
-      ? ready && ready.score < 55
+      ? ready && (ready.score < 55 || ready.soreness === 'very')
         ? `Last time ${kgStr(t.kg)} x ${t.reps}. Match it today, no need to beat it.`
         : `Last time ${kgStr(t.kg)} x ${t.reps}. Beat it by one rep or 2.5 kg.`
       : `First time on ${cur.name}. Pick a weight you can do for ${cur.reps || 10} with 2 reps spare.`;
