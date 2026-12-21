@@ -124,6 +124,10 @@ export const exerciseLibrary = {
     { name: 'Hanging Knee Raise', equipment: 'Bodyweight', defaultSets: 3, defaultReps: '12-15', cue: 'Hang from bar. Raise knees to chest. Squeeze abs at the top. Lower slowly — do not swing.' },
     { name: 'Ab Wheel Rollout', equipment: 'Bodyweight', defaultSets: 3, defaultReps: '10-12', cue: 'Start on knees. Roll forward until body is extended. Keep core tight. Pull back using abs not arms.' },
     { name: 'Plank', equipment: 'Bodyweight', defaultSets: 3, defaultReps: '45-60 sec', cue: 'Forearms on floor. Body in straight line. Squeeze glutes and abs. Do not let hips sag or rise.' },
+    { name: 'Side Plank', equipment: 'Bodyweight', defaultSets: 2, defaultReps: '30 sec each side', cue: 'Elbow under shoulder, feet stacked or staggered. Lift the hips so the body is one straight line and hold. Breathe. Drop to the knees if the back complains.' },
+    { name: 'Dead Bug', equipment: 'Bodyweight', defaultSets: 3, defaultReps: '8 each side', cue: 'On your back, arms up, knees over hips. Press the low back gently into the floor and keep it there. Slowly lower the opposite arm and leg, then return. Go slower, not further.' },
+    { name: 'Bird Dog', equipment: 'Bodyweight', defaultSets: 3, defaultReps: '8 each side', cue: 'Hands and knees. Reach one arm forward and the opposite leg back until level, keeping the back flat like a table. Hold two seconds, return without moving the hips.' },
+    { name: 'Pallof Press (Cable)', equipment: 'Cable', defaultSets: 3, defaultReps: '10 each side', cue: 'Stand side-on to the cable at chest height, handle at your chest. Press straight out and hold two seconds while the cable tries to twist you. Do not let it. Hips and shoulders stay square.' },
   ],
 
   CARDIO: [

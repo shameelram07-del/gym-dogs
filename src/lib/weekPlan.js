@@ -18,6 +18,12 @@ const PLANS_KEY = process.env.NEXT_PUBLIC_PLANS_API_KEY;
 // week, which is what lets Gym Daddy say "vs last time". An option can be a
 // name, or [name, reps] when it needs different reps from the slot default.
 // Week A (from 21 Dec 2026) is the original plan, so nothing already logged moves.
+//
+// BACK-SAFE (Shameel: L4/L5 disc problems). No deadlifts or RDLs, no bar or pads
+// on the shoulders (squats, standing calf raise), no loaded spinal bending or
+// twisting (crunch machines, ab twist, woodchop, side bend, ab wheel, back
+// extension). Core is "hold still" work: planks, dead bug, bird dog, Pallof press.
+// Keep it that way when editing this plan.
 const WEEK = {
   1: { name: 'Push', focus: 'Chest, shoulders, triceps', run: 'Easy pace', rows: [
     [['Plate-Loaded Incline Chest Press', 'Incline Dumbbell Press', 'Incline Barbell Bench Press'], 3, '8-10'],
@@ -37,11 +43,12 @@ const WEEK = {
     [['Dumbbell Lateral Raise', 'Cable Lateral Raise', 'Machine Lateral Raise'], 2, '15'],
   ] },
   3: { name: 'Legs', focus: 'Quads, glutes', run: 'Easy pace', rows: [
-    [['Angled Leg Press', 'Plate-Loaded Pendulum Squat', 'Belt Squat'], 4, '10'],
-    [['Plate-Loaded Hack Squat', ['Bulgarian Split Squat', '10 each leg'], 'Smith Machine Squat'], 3, '8-10'],
+    [['Angled Leg Press', 'Belt Squat', ['Angled Leg Press', '12-15']], 4, '10'],
+    [['Belt Squat', ['Bulgarian Split Squat', '10 each leg'], ['Belt Squat', '12']], 3, '10'],
     [['Glute Coaster', ['Plate-Loaded Glute Drive', '10'], 'Dumbbell Walking Lunges'], 3, '12 each leg'],
-    [['Plate-Loaded Leg Extension', 'Plate-Loaded Leg Extension', 'Dumbbell Goblet Squat'], 3, '12-15'],
-    [['Standing Calf Raise (Plate Loaded)', 'Seated Calf Raise (Machine)', 'Calf Raise on Leg Press'], 3, '15'],
+    [['Plate-Loaded Leg Extension', 'Plate-Loaded Leg Extension', 'Plate-Loaded Leg Extension'], 3, '12-15'],
+    [['Machine Hip Abduction', ['Cable Kickback', '12 each leg'], 'Machine Hip Abduction'], 3, '15'],
+    [['Seated Calf Raise (Machine)', 'Calf Raise on Leg Press', 'Seated Calf Raise (Machine)'], 3, '15'],
   ] },
   4: { name: 'Upper', focus: 'Lighter push and pull', run: 'With 4 x 20 s faster bursts', rows: [
     [['Incline Dumbbell Press', 'Plate-Loaded Incline Chest Press', 'Flat Dumbbell Press'], 3, '10'],
@@ -51,13 +58,13 @@ const WEEK = {
     [['Cable Pushdown (Straight Bar)', 'Dumbbell Overhead Extension', 'Triceps Press Machine'], 2, '12'],
     [['Cable Curl (Straight Bar)', 'Dumbbell Curl', 'Cable Single Arm Curl'], 2, '12'],
   ] },
-  5: { name: 'Hams + Core', focus: 'Hamstrings, glutes, core', run: 'Easy pace', rows: [
-    [['Total Glute', 'Dumbbell Romanian Deadlift', 'Barbell Romanian Deadlift'], 3, '10'],
-    [[['Nordic Curl', '4-6'], '45-Degree Back Extension', ['Nordic Curl', '4-6']], 3, '10-12'],
+  5: { name: 'Hams + Core', focus: 'Hamstrings, glutes, back-safe core', run: 'Easy pace', rows: [
+    [['Total Glute', ['Plate-Loaded Glute Drive', '10'], 'Total Glute'], 3, '10'],
+    [[['Nordic Curl', '4-6'], ['Machine Hip Abduction', '15'], ['Nordic Curl', '4-6']], 3, '10'],
     [['Plate-Loaded Leg Curl', 'Seated Leg Curl (Machine)', 'Plate-Loaded Leg Curl'], 3, '10-12'],
-    [['Vertical Crunch', 'Abdominal Crunch Machine', 'Cable Crunch'], 3, '12-15'],
-    [['Standing Ab Twist', 'Cable Woodchop', ['Ab Wheel Rollout', '8-10']], 3, '12 each side'],
-    [[['Plank', '45 sec'], ['Dumbbell Side Bend', '12 each side'], ['Plank', '60 sec']], 2, '45 sec'],
+    [[['Plank', '45 sec'], ['Dead Bug', '8 each side'], ['Plank', '60 sec']], 3, '45 sec'],
+    [['Pallof Press (Cable)', ['Bird Dog', '8 each side'], 'Pallof Press (Cable)'], 3, '10 each side'],
+    [['Side Plank', 'Side Plank', 'Side Plank'], 2, '30 sec each side'],
     [['Machine Lateral Raise', 'Dumbbell Lateral Raise', 'Cable Lateral Raise'], 2, '15'],
   ] },
 };

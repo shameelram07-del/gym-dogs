@@ -861,3 +861,9 @@ Still needed: frontend push (docs only, nothing user-facing)
 - Today: "How sore are you today?" None / A bit / Very sore inside the Gym Daddy card. Stored as a gym log (`planId: 'checkin'`, exIdx 902, newest wins), filtered out of training by `trainingLogs()`. No API change.
 - `readiness(logs, today, { soreness })`: none +2, a bit −6, very −15; very sore tells Train to match last time, not beat it.
 - Next: Oura readiness + sleep via Shameel's Vision app API (needs its endpoint and a key stored in Azure, plus a backend deploy).
+
+## 22 Dec 2026 — Back-safe plan (L4/L5 discs)
+
+- Removed from the rotation: RDLs (barbell + DB), 45° back extension, Smith/hack/pendulum/goblet squats, standing calf raise, crunch machines, ab twist, woodchop, side bend, ab wheel.
+- Legs: leg press, belt squat, split squat/lunges, glute coaster/drive, leg extension, hip abduction/kickback, seated or leg-press calf raise. Core: plank, side plank, dead bug, bird dog, Pallof press (new library entries).
+- AI prompts (Home notes, Train finish note) now say: never suggest deadlifts or loaded spinal bending/twisting. Rule is written at the top of `weekPlan.js`.

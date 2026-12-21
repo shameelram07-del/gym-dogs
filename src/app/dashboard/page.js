@@ -269,6 +269,8 @@ export default function DashboardPage() {
   // personalise against.
   async function askCoach(promptText, uidArg) {
     const who = uidArg || userId;
+    // Standing context for every Home note: never advise lifts that load his back.
+    promptText = `${promptText} Context: he has L4/L5 disc problems, so never suggest deadlifts or loaded spinal bending or twisting.`;
     setCoachLoading(true);
     try {
       const res = await fetch(`${API}/aiCoach`, {

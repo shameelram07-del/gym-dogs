@@ -593,7 +593,7 @@ export default function WorkoutPage() {
     setCoachNoteLoading(true);
     try {
       const ctx = finishContext({ ready: readinessOf(history || [], SESSION_DAY, { soreness: soreToday }), goals: goalCheck({ logs: history || [], ...bodyData, today: SESSION_DAY }) });
-      const p = `You are Gym Daddy, ${userName}'s coach. ${userName} just finished a ${activePlan.name} session. ${summary}. ${ctx} Goals: get stronger, lean out, improve 3 km run pace. Write a short, warm, direct post-session note that says how today moved those goals. 2-3 sentences. No emojis.`;
+      const p = `You are Gym Daddy, ${userName}'s coach. ${userName} just finished a ${activePlan.name} session. ${summary}. ${ctx} Goals: get stronger, lean out, improve 3 km run pace. He has L4/L5 disc problems: never suggest deadlifts, loaded spinal bending or twisting. Write a short, warm, direct post-session note that says how today moved those goals. 2-3 sentences. No emojis.`;
       const res = await fetch(AI_COACH_URL, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'x-functions-key': AI_COACH_KEY },
