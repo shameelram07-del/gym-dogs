@@ -40,6 +40,13 @@ const WEEK = {
   ] },
 };
 
+// One-off swaps: date -> which weekday's session to do instead (1 = Mon ... 5 = Fri).
+// 21 Dec 2026: Pull moved to Monday, Push to Tuesday.
+const SWAPS = {
+  '2026-12-21': 2,
+  '2026-12-22': 1,
+};
+
 const DAY_LABELS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
 function lookup(name) {
@@ -62,6 +69,24 @@ export function planForDay(dow) {
   return { rest: false, day: DAY_LABELS[dow], name: d.name, focus: d.focus, run: d.run, exercises };
 }
 
+/** The plan for a calendar date (YYYY-MM-DD), with any one-off swap applied. */
+export function planForDate(iso) {
+  const dow = new Date(iso + 'T12:00:00').getDay();
+  const swap = SWAPS[iso];
+  if (!swap) return planForDay(dow);
+  return { ...planForDay(swap), day: DAY_LABELS[dow], swapped: true };
+}
+
+/**
+ * A session published earlier from the week plan that no longer matches the
+ * day's plan (the day was swapped after Start was pressed). Treat it as stale.
+ */
+export function isStaleWeekPublish(plan, iso) {
+  if (!plan || !String(plan.id || '').startsWith('week-')) return false;
+  const p = planForDate(iso);
+  return p.rest || plan.name !== `${p.name} Day`;
+}
+
 /** Monday-first week of plan days with their ISO dates. */
 export function weekDays(today = new Date()) {
   const monday = new Date(today); monday.setHours(12, 0, 0, 0);
@@ -69,13 +94,13 @@ export function weekDays(today = new Date()) {
   return Array.from({ length: 7 }, (_, i) => {
     const d = new Date(monday); d.setDate(monday.getDate() + i);
     const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-    return { ...planForDay(d.getDay()), date: iso, dayNum: d.getDate() };
+    return { ...planForDate(iso), date: iso, dayNum: d.getDate() };
   });
 }
 
 /** Publish today's planned session so Train picks it up. Returns the plan. */
 export async function publishToday(userId) {
-  const p = planForDay(new Date().getDay());
+  const p = planForDate(todayISO());
   if (p.rest) throw new Error('Today is a rest day in the plan');
   const now = new Date();
   const plan = {

@@ -10,7 +10,7 @@ import Reveal from '@/components/Reveal';
 import { trainingLogs } from '@/lib/runs';
 import { captureError, breadcrumb } from '@/lib/monitoring';
 import { pickPlan } from '@/lib/plan';
-import { planForDay, publishToday } from '@/lib/weekPlan';
+import { planForDate, publishToday, isStaleWeekPublish } from '@/lib/weekPlan';
 
 const API = 'https://gymdogs-api-g9d0gve4angygdcj.newzealandnorth-01.azurewebsites.net/api';
 
@@ -460,11 +460,11 @@ export default function DashboardPage() {
   // Named todayStr, not todayISO — that would shadow the imported todayISO()
   // for the whole component, including inside loadDashboardData.
   const todayStr = toLocalISO(today);
-  const planIsToday = planDate === todayStr;
+  const planIsToday = planDate === todayStr && !isStaleWeekPublish(todayPlan, todayStr);
   const publishedToday = planIsToday ? todayPlan : null;
   // Nothing published for today? Fall back to the 5-day plan's session, so a
   // weekday is never a blank "Rest day"; Start publishes it (Dec 2026).
-  const weekPlanned = publishedToday ? null : planForDay(today.getDay());
+  const weekPlanned = publishedToday ? null : planForDate(todayStr);
   const effPlan       = publishedToday || (weekPlanned && !weekPlanned.rest
     ? { name: `${weekPlanned.name} Day`, focus: weekPlanned.focus, exercises: weekPlanned.exercises, fromWeekPlan: true }
     : null);                                                           // today's session (or none)

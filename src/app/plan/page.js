@@ -13,7 +13,7 @@ import { todayISO, onDayChange } from '@/lib/day';
 import { captureError } from '@/lib/monitoring';
 import { eyebrow, chip } from '@/lib/ui';
 import { pickPlan } from '@/lib/plan';
-import { weekDays, publishToday } from '@/lib/weekPlan';
+import { weekDays, publishToday, isStaleWeekPublish } from '@/lib/weekPlan';
 import {
   isRunLog, runFromLog, parseRunTime, fmtTime, fmtPace, saveRun, skipRun, clearRun, setGymSkipped,
   runStateOn, gymSkippedOn, trainingLogs,
@@ -111,7 +111,7 @@ export default function PlanPage() {
   const todayGym = gymOn(day);
   const todayRunSkipped = runSkipped(day);
   const todayGymSkipped = gymSkipped(day);
-  const published = activePlan && activePlan.date === day;
+  const published = activePlan && activePlan.date === day && !isStaleWeekPublish(activePlan, day);
   const best3k = runs.filter((r) => r.km >= 3 && r.secs).reduce((b, r) => {
     const t = r.secs * (3 / r.km); return b === null || t < b ? t : b;
   }, null);
