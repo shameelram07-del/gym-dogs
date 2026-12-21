@@ -301,7 +301,9 @@ export default function WorkoutPage() {
             const raw = localStorage.getItem('gd-workout-progress');
             if (raw) {
               const s = JSON.parse(raw);
-              if (s && s.planId === data.id && s.date === loadDay && Array.isArray(s.exercises) && s.logs) restored = s;
+              // Name must match too: a week-plan day keeps its id when it is swapped
+              // (Push -> Pull), and the old copy would bring back the wrong exercises.
+              if (s && s.planId === data.id && s.planName === data.name && s.date === loadDay && Array.isArray(s.exercises) && s.logs) restored = s;
             }
           } catch (e) {
             // We wrote this blob ourselves — if it won't parse, an in-progress
@@ -393,7 +395,7 @@ export default function WorkoutPage() {
     if (!activePlan || userId === 'demo' || planLoading || showComplete) return;
     try {
       localStorage.setItem('gd-workout-progress', JSON.stringify({
-        planId: activePlan.id, date: SESSION_DAY, exercises, logs, activeExIdx, startedAt: startRef.current,
+        planId: activePlan.id, planName: activePlan.name, date: SESSION_DAY, exercises, logs, activeExIdx, startedAt: startRef.current,
       }));
     } catch (e) {
       // Not cosmetic: this is the crash-recovery copy of the live session.
