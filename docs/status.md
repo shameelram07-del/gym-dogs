@@ -843,3 +843,9 @@ Still needed: frontend push (docs only, nothing user-facing)
 - Plan tab: "I didn't run today" (skip run), "Remove this run" and "Undo skip" in the run sheet; Skip / Undo on the gym row, Start becomes "Train anyway". Week list shows SKIPPED.
 - Stored as gym logs (no API change): run skip = run log with `skipped: true`; gym skip = `planId: 'skip'`. Newest entry per day wins (`at` timestamp), so it works whether the API replaces or appends.
 - `trainingLogs()` in `src/lib/runs.js` filters skips out of Home streak, History, Progress, Profile.
+
+## 21 Dec 2026 — Live Gym Daddy (readiness + goals)
+
+- `src/lib/gymDaddy.js` (pure, date passed in): `readiness()` from training load (days in a row, sets in last 2 days, last run feel, rest), `goalCheck()` (strength vs last session per lift, weight trend vs goalWeight, 3 km pace vs recent average), `liveComment()` for Train.
+- `src/components/GymDaddyCard.js`. Home: replaces the old readiness ring (which read a stored `profile.readiness` nothing updated). Train: live card under the stats plus a pinned one-line strip above the rest timer; re-worded on every tick/edit. The AI note at Finish now gets readiness + goal context.
+- Mon/Tue swap for this week only (`SWAPS` in `weekPlan.js`); Train restores a saved session only if the session name matches.

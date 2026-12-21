@@ -12,6 +12,9 @@ import { captureError, breadcrumb } from '@/lib/monitoring';
 import { eyebrow } from '@/lib/ui';
 import { COACH_ID } from '@/lib/coach';
 import { pickPlan } from '@/lib/plan';
+import { trainingLogs } from '@/lib/runs';
+import { readiness as readinessOf, goalCheck, liveComment, finishContext } from '@/lib/gymDaddy';
+import GymDaddyCard from '@/components/GymDaddyCard';
 
 const EXERCISE_PHOTOS = false;
 
@@ -184,6 +187,9 @@ export default function WorkoutPage() {
   const [planError, setPlanError] = useState(null);
   const [logs, setLogs] = useState({});
   const [lastSession, setLastSession] = useState({});
+  // Gym Daddy: all past training (for readiness) and the weight goal.
+  const [history, setHistory] = useState(null); // null until loaded
+  const [bodyData, setBodyData] = useState({ weighIns: [], goalWeight: null });
   const [activeExIdx, setActiveExIdx] = useState(0);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
@@ -245,6 +251,21 @@ export default function WorkoutPage() {
     setUserName(name);
   }, [accounts, inProgress, router]);
 
+  // Past training for Gym Daddy's readiness score. Optional: without it the
+  // card still comments on the session, it just has no score.
+  useEffect(() => {
+    if (!userId || userId === 'demo') return;
+    (async () => {
+      try {
+        const res = await fetch(`${API_URL}?userId=${userId}`, { headers: { 'x-functions-key': API_KEY } });
+        if (!res.ok) throw new Error(`gymLogs history failed (${res.status})`);
+        setHistory(trainingLogs(await res.json()));
+      } catch (e) {
+        captureError(e, { screen: 'workout', action: 'load-history', endpoint: 'gymLogs' });
+      }
+    })();
+  }, [userId]);
+
   // Prefer the saved profile display name (e.g. "Gym Daddy") over the raw login
   // name, so coach notes use the nickname like the other screens.
   useEffect(() => {
@@ -257,6 +278,7 @@ export default function WorkoutPage() {
           const p = Array.isArray(data) ? data.find(x => x.userId === userId) : data;
           const isGuid = (s) => !!s && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(s).trim());
           if (p && p.name && !isGuid(p.name)) setUserName(p.name);
+          if (p) setBodyData({ weighIns: Array.isArray(p.weighIns) ? p.weighIns : [], goalWeight: p.goalWeight || null });
         }
       } catch (e) {
         captureError(e, { screen: 'workout', action: 'load-display-name', endpoint: 'userProfiles' });
@@ -567,7 +589,8 @@ export default function WorkoutPage() {
   const getAICoachNote = async (summary) => {
     setCoachNoteLoading(true);
     try {
-      const p = `${userName} just finished a ${activePlan.name} session. ${summary}. Write a short motivating post-session note. 2-3 sentences.`;
+      const ctx = finishContext({ ready: readinessOf(history || [], SESSION_DAY), goals: goalCheck({ logs: history || [], ...bodyData, today: SESSION_DAY }) });
+      const p = `You are Gym Daddy, ${userName}'s coach. ${userName} just finished a ${activePlan.name} session. ${summary}. ${ctx} Goals: get stronger, lean out, improve 3 km run pace. Write a short, warm, direct post-session note that says how today moved those goals. 2-3 sentences. No emojis.`;
       const res = await fetch(AI_COACH_URL, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'x-functions-key': AI_COACH_KEY },
@@ -734,8 +757,12 @@ export default function WorkoutPage() {
   const activeSets = logs[activeExIdx] || [];
   const lastData = formatLast(activeExIdx);
 
+  // Gym Daddy, worked out fresh on every render, so every tick or edit re-words it.
+  const gdReady = history ? readinessOf(history, SESSION_DAY) : null;
+  const gdNow = liveComment({ exercises, logs, lastSession, activeIdx: activeExIdx, ready: gdReady });
+
   return (
-    <div style={{ minHeight: '100dvh', background: 'var(--bg)', color: 'var(--ink)', paddingBottom: 'calc(190px + env(safe-area-inset-bottom))' }}>
+    <div style={{ minHeight: '100dvh', background: 'var(--bg)', color: 'var(--ink)', paddingBottom: 'calc(236px + env(safe-area-inset-bottom))' }}>
 
       {/* ── HEADER ──
           Reveal wraps only the static chrome. The exercise cards are NOT wrapped
@@ -819,6 +846,9 @@ export default function WorkoutPage() {
         {error && (
           <div style={{ background: 'var(--red-tint)', borderRadius: 12, padding: '10px 14px', color: 'var(--red-ink)', fontSize: 13, textAlign: 'center', marginBottom: 14 }}>{error}</div>
         )}
+
+        {/* ── GYM DADDY · live: re-worded on every tick or edit ── */}
+        <GymDaddyCard live ready={gdReady} headline={gdNow.headline} detail={gdNow.detail} style={{ marginBottom: 14 }} />
 
         {/* ── EXERCISES · tap any card to expand & log it in place (any order) ── */}
         <p style={{ ...eyebrow, margin: '0 4px 9px' }}>Exercises · tap to open</p>
@@ -970,8 +1000,15 @@ export default function WorkoutPage() {
         position: 'fixed', bottom: 'calc(90px + env(safe-area-inset-bottom))', left: '50%', transform: 'translateX(-50%)', width: '100%', maxWidth: 480, zIndex: 101,
         background: 'var(--nav-bg)', backdropFilter: 'blur(18px)', WebkitBackdropFilter: 'blur(18px)',
         borderTop: '1px solid var(--line-2)',
-        padding: '12px 16px',
+        padding: '10px 16px 12px',
       }}>
+        {/* Gym Daddy's live line, always in view while logging sets lower down. */}
+        <p key={gdNow.headline} className="gd-row" aria-hidden="true" style={{
+          margin: '0 0 10px', fontSize: 13, fontWeight: 600, lineHeight: 1.35, color: 'var(--ink)',
+          display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden',
+        }}>
+          <span style={{ color: 'var(--ember)', fontWeight: 700, letterSpacing: '0.08em', fontSize: 11, marginRight: 6 }}>GYM DADDY</span>{gdNow.headline}
+        </p>
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1.3fr', gap: 12, alignItems: 'center' }}>
           <RestTimer trigger={restTrigger} onDone={() => showToast('⏱ Rest over — go!')} />
           <button onClick={handleSave} disabled={saving} className="gd-disp" style={{
@@ -1060,7 +1097,7 @@ export default function WorkoutPage() {
       {/* ── TOAST ── */}
       {toast && (
         <div style={{
-          position: 'fixed', bottom: 'calc(170px + env(safe-area-inset-bottom))', left: '50%', transform: 'translateX(-50%)',
+          position: 'fixed', bottom: 'calc(222px + env(safe-area-inset-bottom))', left: '50%', transform: 'translateX(-50%)',
           zIndex: 150, background: 'var(--ai-card-1)', color: 'var(--on-dark)', fontSize: 13, fontWeight: 600,
           padding: '10px 18px', borderRadius: 999, maxWidth: 'calc(100% - 40px)', textAlign: 'center',
         }}>

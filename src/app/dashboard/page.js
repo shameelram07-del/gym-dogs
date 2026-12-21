@@ -8,6 +8,8 @@ import BottomNav from '@/components/BottomNav';
 import QuoteCard from '@/components/QuoteCard';
 import Reveal from '@/components/Reveal';
 import { trainingLogs } from '@/lib/runs';
+import { readiness as readinessOf, goalCheck } from '@/lib/gymDaddy';
+import GymDaddyCard from '@/components/GymDaddyCard';
 import { captureError, breadcrumb } from '@/lib/monitoring';
 import { pickPlan } from '@/lib/plan';
 import { planForDate, publishToday, isStaleWeekPublish } from '@/lib/weekPlan';
@@ -235,7 +237,7 @@ export default function DashboardPage() {
   const [coachLoading, setCoachLoading] = useState(false);
   const [askedWhy, setAskedWhy]     = useState(false);
   const [readiness, setReadiness]   = useState(null);
-  const [ringOn, setRingOn]         = useState(false);
+  const [gd, setGd]                 = useState(null); // Gym Daddy: { ready, goals }
   const [showSetup, setShowSetup]   = useState(false); // gentle onboarding nudge
   const [sessionOpen, setSessionOpen] = useState(false); // expandable exercise list
   const [starting, setStarting] = useState(false);
@@ -363,10 +365,11 @@ export default function DashboardPage() {
         : profileData;
 
       if (profile && !profile.error) {
-        if (profile.readiness) {
-          setReadiness(profile.readiness);
-          setTimeout(() => setRingOn(true), 150);
-        }
+        // Readiness and goals are worked out from real training, every load
+        // (the old profile.readiness was a stored number nothing updated).
+        const ready = readinessOf(allLogs, todayISO());
+        setReadiness(ready.score);
+        setGd({ ready, goals: goalCheck({ logs: allLogs, weighIns: profile.weighIns || [], goalWeight: profile.goalWeight, today: todayISO() }) });
         if (profile.name && profile.name.length < 50 && !looksLikeGuid(profile.name)) {
           setUserName(titleCase(profile.name));
         }
@@ -486,19 +489,6 @@ export default function DashboardPage() {
   const heroWanted = HERO_IMAGES_ON ? heroImageFor(effPlan) : null;
   const heroSrc = !heroWanted || heroFailed === 'all' ? null : heroFailed === heroWanted ? HERO_DEFAULT : heroWanted;
 
-  const readinessLabel = readiness
-    ? readiness >= 80 ? 'Primed to train' : readiness >= 60 ? 'Good to go' : 'Take it easy'
-    : 'Readiness pending';
-
-  const readinessSub = readiness
-    ? readiness >= 80 ? 'Recovery is high. A great day to push volume.'
-      : readiness >= 60 ? 'Solid recovery. Train as planned today.'
-      : 'Recovery is low. Keep intensity moderate.'
-    : 'Complete a soreness check-in to see your score.';
-
-  const R = 52;
-  const CIRC = 2 * Math.PI * R;
-  const ringOffset = readiness && ringOn ? CIRC * (1 - readiness / 100) : CIRC;
 
   return (
     <div style={{ minHeight: '100dvh', background: 'var(--bg)', color: 'var(--ink)', paddingBottom: 96 }}>
@@ -685,34 +675,14 @@ export default function DashboardPage() {
           <span style={{ color: 'var(--ink-3)', fontSize: 18 }}>›</span>
         </button>
         </Reveal>
-        {/* ── READINESS ── */}
-        <Reveal delay={180}>
-        <div style={{ ...card, display: 'flex', alignItems: 'center', gap: 18 }}>
-          <div style={{ position: 'relative', width: 100, height: 100, flexShrink: 0 }}>
-            <svg width="100" height="100" viewBox="0 0 120 120">
-              <circle cx="60" cy="60" r={R} fill="none" stroke="var(--soft)" strokeWidth="11" />
-              {readiness && (
-                <circle cx="60" cy="60" r={R} fill="none" stroke="var(--accent)" strokeWidth="11"
-                  strokeLinecap="round" strokeDasharray={CIRC} strokeDashoffset={ringOffset}
-                  style={{
-                    transition: 'stroke-dashoffset 1.6s cubic-bezier(0.22, 1, 0.36, 1)',
-                  }}
-                  transform="rotate(-90 60 60)" />
-              )}
-            </svg>
-            <div style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center' }}>
-              <span style={{ fontSize: 30, fontWeight: 800, lineHeight: 1, letterSpacing: '-0.03em' }}>
-                {readiness ? <CountUp value={readiness} /> : '—'}
-              </span>
-              <span style={{ fontSize: 11, fontWeight: 700, letterSpacing: '0.12em', color: 'var(--ink-3)', marginTop: 3 }}>READY</span>
-            </div>
-          </div>
-          <div>
-            <p style={{ margin: 0, fontWeight: 700, fontSize: 16 }}>{readinessLabel}</p>
-            <p style={{ margin: '7px 0 0', fontSize: 13, lineHeight: 1.5, color: 'var(--ink-2)' }}>{readinessSub}</p>
-          </div>
-        </div>
-        </Reveal>
+        {/* ── GYM DADDY: readiness + goals, recomputed every time Home loads ── */}
+        {gd && (
+          <Reveal delay={180}>
+            <GymDaddyCard ready={gd.ready} headline={gd.ready.advice}
+              detail={gd.ready.why.length ? `Why: ${gd.ready.why.join(', ').toLowerCase()}.` : ''}
+              goals={gd.goals} style={{ marginBottom: 14 }} />
+          </Reveal>
+        )}
 
         {/* ── AI COACH ── */}
         <Reveal delay={220}>
