@@ -108,7 +108,7 @@ export function goalCheck({ logs, weighIns, goalWeight, today }) {
 
   // Strength: lifts done twice or more, latest session vs the one before.
   const hist = liftHistory(logs);
-  const compared = Object.entries(hist).filter(([, h]) => h.length >= 2 && daysBetween(h[h.length - 1].date, today) <= 21);
+  const compared = Object.entries(hist).filter(([, h]) => h.length >= 2 && daysBetween(h[h.length - 1].date, today) <= 35);
   if (!compared.length) {
     const any = Object.keys(hist).length;
     out.push({ key: 'strength', title: 'Stronger', tone: 'none', text: any

@@ -12,33 +12,65 @@ import { todayISO } from '@/lib/day';
 const API = 'https://gymdogs-api-g9d0gve4angygdcj.newzealandnorth-01.azurewebsites.net/api';
 const PLANS_KEY = process.env.NEXT_PUBLIC_PLANS_API_KEY;
 
-// [name, sets, reps]. Reps are what the plan says; the library's defaults are
-// only used when a row leaves them out.
+// Each row is a SLOT: [options, sets, reps]. The day keeps its focus, but the
+// exercise in each slot rotates through a 3-week cycle (A, B, C, then A again),
+// so the week isn't the same every time AND each lift comes back every third
+// week, which is what lets Gym Daddy say "vs last time". An option can be a
+// name, or [name, reps] when it needs different reps from the slot default.
+// Week A (from 21 Dec 2026) is the original plan, so nothing already logged moves.
 const WEEK = {
   1: { name: 'Push', focus: 'Chest, shoulders, triceps', run: 'Easy pace', rows: [
-    ['Plate-Loaded Incline Chest Press', 3, '8-10'], ['Plate-Loaded Seated Chest Press', 3, '10-12'],
-    ['Plate-Loaded Shoulder Press', 3, '10'], ['Cable Lateral Raise', 3, '15'],
-    ['Cable Pushdown (Rope)', 3, '12'], ['Chest Dip', 2, 'max'],
+    [['Plate-Loaded Incline Chest Press', 'Incline Dumbbell Press', 'Incline Barbell Bench Press'], 3, '8-10'],
+    [['Plate-Loaded Seated Chest Press', 'Flat Dumbbell Press', 'Plate-Loaded Decline Chest Press'], 3, '10-12'],
+    [['Plate-Loaded Shoulder Press', 'Dumbbell Overhead Press', 'Arnold Press'], 3, '10'],
+    [['Cable Lateral Raise', 'Machine Lateral Raise', 'Dumbbell Lateral Raise'], 4, '15'],
+    [['Cable Pushdown (Rope)', 'Triceps Press Machine', 'Cable Overhead Tricep Extension'], 3, '12'],
+    [[['Chest Dip', 'max'], 'Cable Fly (High to Low)', 'Cable Fly (Low to High)'], 2, '12-15'],
   ] },
-  2: { name: 'Pull', focus: 'Back, biceps', run: 'Easy pace', rows: [
-    ['Plate-Loaded Lat Pulldown', 3, '8-10'], ['Plate-Loaded Seated Row', 3, '10'],
-    ['Cable Single Arm Row', 3, '12 each'], ['Face Pull (Cable)', 3, '15'],
-    ['Dumbbell Hammer Curl', 3, '10'], ['Cable Curl (Rope)', 2, '12'],
+  2: { name: 'Pull', focus: 'Back, biceps, rear shoulders', run: 'Easy pace', rows: [
+    [['Plate-Loaded Lat Pulldown', 'Cable Lat Pulldown', 'Plate-Loaded High Row'], 3, '8-10'],
+    [['Plate-Loaded Seated Row', 'Plate-Loaded Chest-Supported Row', 'Plate-Loaded Low Row'], 3, '10'],
+    [['Cable Single Arm Row', 'Dumbbell Single Arm Row', ['Cable Straight Arm Pulldown', '12']], 3, '12 each'],
+    [['Face Pull (Cable)', 'Rear Delt Fly (Cable)', 'Rear Delt Fly (Dumbbell)'], 3, '15'],
+    [['Dumbbell Hammer Curl', 'Plate-Loaded Preacher Curl', 'Dumbbell Incline Curl'], 3, '10'],
+    [['Cable Curl (Rope)', 'Cable Curl (Straight Bar)', 'Concentration Curl'], 2, '12'],
+    [['Dumbbell Lateral Raise', 'Cable Lateral Raise', 'Machine Lateral Raise'], 2, '15'],
   ] },
   3: { name: 'Legs', focus: 'Quads, glutes', run: 'Easy pace', rows: [
-    ['Angled Leg Press', 4, '10'], ['Plate-Loaded Hack Squat', 3, '8-10'],
-    ['Glute Coaster', 3, '12 each leg'], ['Plate-Loaded Leg Extension', 3, '12-15'],
-    ['Standing Calf Raise (Plate Loaded)', 3, '15'],
+    [['Angled Leg Press', 'Plate-Loaded Pendulum Squat', 'Belt Squat'], 4, '10'],
+    [['Plate-Loaded Hack Squat', ['Bulgarian Split Squat', '10 each leg'], 'Smith Machine Squat'], 3, '8-10'],
+    [['Glute Coaster', ['Plate-Loaded Glute Drive', '10'], 'Dumbbell Walking Lunges'], 3, '12 each leg'],
+    [['Plate-Loaded Leg Extension', 'Plate-Loaded Leg Extension', 'Dumbbell Goblet Squat'], 3, '12-15'],
+    [['Standing Calf Raise (Plate Loaded)', 'Seated Calf Raise (Machine)', 'Calf Raise on Leg Press'], 3, '15'],
   ] },
   4: { name: 'Upper', focus: 'Lighter push and pull', run: 'With 4 x 20 s faster bursts', rows: [
-    ['Incline Dumbbell Press', 3, '10'], ['Cable Lat Pulldown', 3, '10'], ['Arnold Press', 3, '10'],
-    ['Cable Seated Row', 3, '12'], ['Cable Pushdown (Straight Bar)', 2, '12'], ['Cable Curl (Straight Bar)', 2, '12'],
+    [['Incline Dumbbell Press', 'Plate-Loaded Incline Chest Press', 'Flat Dumbbell Press'], 3, '10'],
+    [['Cable Lat Pulldown', 'Plate-Loaded High Row', 'Cable Lat Pull-Around'], 3, '10'],
+    [['Arnold Press', 'Dumbbell Overhead Press', 'Plate-Loaded Shoulder Press'], 3, '10'],
+    [['Cable Seated Row', ['Cable Single Arm Row', '12 each'], 'Plate-Loaded Chest-Supported Row'], 3, '12'],
+    [['Cable Pushdown (Straight Bar)', 'Dumbbell Overhead Extension', 'Triceps Press Machine'], 2, '12'],
+    [['Cable Curl (Straight Bar)', 'Dumbbell Curl', 'Cable Single Arm Curl'], 2, '12'],
   ] },
   5: { name: 'Hams + Core', focus: 'Hamstrings, glutes, core', run: 'Easy pace', rows: [
-    ['Total Glute', 3, '10'], ['Nordic Curl', 3, '4-6'], ['Plate-Loaded Leg Curl', 3, '10-12'],
-    ['Vertical Crunch', 3, '12-15'], ['Standing Ab Twist', 3, '12 each side'], ['Plank', 2, '45 sec'],
+    [['Total Glute', 'Dumbbell Romanian Deadlift', 'Barbell Romanian Deadlift'], 3, '10'],
+    [[['Nordic Curl', '4-6'], '45-Degree Back Extension', ['Nordic Curl', '4-6']], 3, '10-12'],
+    [['Plate-Loaded Leg Curl', 'Seated Leg Curl (Machine)', 'Plate-Loaded Leg Curl'], 3, '10-12'],
+    [['Vertical Crunch', 'Abdominal Crunch Machine', 'Cable Crunch'], 3, '12-15'],
+    [['Standing Ab Twist', 'Cable Woodchop', ['Ab Wheel Rollout', '8-10']], 3, '12 each side'],
+    [[['Plank', '45 sec'], ['Dumbbell Side Bend', '12 each side'], ['Plank', '60 sec']], 2, '45 sec'],
+    [['Machine Lateral Raise', 'Dumbbell Lateral Raise', 'Cable Lateral Raise'], 2, '15'],
   ] },
 };
+
+// Week A starts Monday 21 Dec 2026; B the week after, then C, then A again.
+const ROTATION_START = '2026-12-21';
+export const ROTATION_NAMES = ['A', 'B', 'C'];
+/** 0, 1 or 2: which week of the rotation a date (YYYY-MM-DD) falls in. */
+export function rotationFor(iso) {
+  const mondayOf = (x) => { const d = new Date(x + 'T12:00:00'); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return d; };
+  const weeks = Math.round((mondayOf(iso) - mondayOf(ROTATION_START)) / (7 * 86400000));
+  return weeks <= 0 ? 0 : weeks % 3; // before the rotation began: the original plan (A)
+}
 
 // One-off swaps: date -> which weekday's session to do instead (1 = Mon ... 5 = Fri).
 // 21 Dec 2026: Pull moved to Monday, Push to Tuesday.
@@ -57,24 +89,27 @@ function lookup(name) {
   return null;
 }
 
-/** The plan for a JS weekday (0 = Sunday). Weekends are rest. */
-export function planForDay(dow) {
+/** The plan for a JS weekday (0 = Sunday) in rotation week `rot`. Weekends are rest. */
+export function planForDay(dow, rot = 0) {
   const d = WEEK[dow];
   if (!d) return { rest: true, day: DAY_LABELS[dow] };
-  const exercises = d.rows.map(([name, sets, reps]) => {
+  const exercises = d.rows.map(([options, sets, slotReps]) => {
+    const pick = options[rot % options.length];
+    const [name, reps] = Array.isArray(pick) ? pick : [pick, slotReps];
     const e = lookup(name);
     if (!e) { console.warn('weekPlan: not in the exercise library, skipped:', name); return null; }
     return { muscleGroup: e.muscleGroup, name: e.name, equipment: e.equipment, sets, reps: reps || e.defaultReps, cue: e.cue };
   }).filter(Boolean);
-  return { rest: false, day: DAY_LABELS[dow], name: d.name, focus: d.focus, run: d.run, exercises };
+  return { rest: false, day: DAY_LABELS[dow], name: d.name, focus: d.focus, run: d.run, exercises, rotation: ROTATION_NAMES[rot % 3] };
 }
 
 /** The plan for a calendar date (YYYY-MM-DD), with any one-off swap applied. */
 export function planForDate(iso) {
   const dow = new Date(iso + 'T12:00:00').getDay();
+  const rot = rotationFor(iso);
   const swap = SWAPS[iso];
-  if (!swap) return planForDay(dow);
-  return { ...planForDay(swap), day: DAY_LABELS[dow], swapped: true };
+  if (!swap) return planForDay(dow, rot);
+  return { ...planForDay(swap, rot), day: DAY_LABELS[dow], swapped: true };
 }
 
 /**

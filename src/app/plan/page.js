@@ -146,7 +146,7 @@ export default function PlanPage() {
     <div style={{ minHeight: '100dvh', background: 'var(--bg)', color: 'var(--ink)', paddingBottom: 120 }}>
       <div style={{ padding: '56px 20px 0', display: 'flex', flexDirection: 'column', gap: 18 }}>
         <div>
-          <p style={{ ...eyebrow, letterSpacing: '0.14em', marginBottom: 8 }}>This week &middot; {week[0].dayNum}&ndash;{week[4].dayNum}</p>
+          <p style={{ ...eyebrow, letterSpacing: '0.14em', marginBottom: 8 }}>This week &middot; {week[0].dayNum}&ndash;{week[4].dayNum}{week[0].rotation ? <> &middot; Week {week[0].rotation} of 3</> : null}</p>
           <h1 className="gd-title">Plan.</h1>
         </div>
 

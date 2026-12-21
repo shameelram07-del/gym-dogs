@@ -849,3 +849,9 @@ Still needed: frontend push (docs only, nothing user-facing)
 - `src/lib/gymDaddy.js` (pure, date passed in): `readiness()` from training load (days in a row, sets in last 2 days, last run feel, rest), `goalCheck()` (strength vs last session per lift, weight trend vs goalWeight, 3 km pace vs recent average), `liveComment()` for Train.
 - `src/components/GymDaddyCard.js`. Home: replaces the old readiness ring (which read a stored `profile.readiness` nothing updated). Train: live card under the stats plus a pinned one-line strip above the rest timer; re-worded on every tick/edit. The AI note at Finish now gets readiness + goal context.
 - Mon/Tue swap for this week only (`SWAPS` in `weekPlan.js`); Train restores a saved session only if the session name matches.
+
+## 21 Dec 2026 — 3-week rotation + new machines
+
+- `weekPlan.js`: each day's rows are slots with 3 options; week A/B/C rotates from Mon 21 Dec 2026 (`rotationFor`), dates before that use A. Plan header shows "Week X of 3". Extra lateral raises on Pull and Hams days (shoulder width, per the goal photo).
+- New library entries from gym photos: Plate-Loaded Chest-Supported Row (Leverage Row), Plate-Loaded Preacher Curl (#53), Triceps Press Machine, Abdominal Crunch Machine.
+- Gym Daddy strength comparison window widened to 35 days so a lift repeated every third week still compares.

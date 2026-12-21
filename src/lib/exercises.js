@@ -23,6 +23,7 @@ export const exerciseLibrary = {
 
   BACK: [
     { name: 'Plate-Loaded High Row', equipment: 'Plate Loaded', defaultSets: 3, defaultReps: '10-12', cue: 'Chest against the pad. Drive your elbows down and back. Squeeze the lats at the bottom. Control the stretch on the return — do not let the plates yank you forward.' },
+    { name: 'Plate-Loaded Chest-Supported Row', equipment: 'Plate Loaded', defaultSets: 3, defaultReps: '10-12', cue: 'Stand on the foot plate with your chest on the pad. Pull the handles back by driving the elbows past your ribs and squeezing the shoulder blades. Keep the chest on the pad: if it lifts, the weight is too heavy. Lower slowly to a full stretch.' },
     { name: 'Plate-Loaded Lat Pulldown', equipment: 'Plate Loaded', defaultSets: 3, defaultReps: '10-12', cue: 'Secure your thighs under the pad. Pull the handles down to your collarbone, elbows driving down. Squeeze the lats, then control the stretch back up.' },
     { name: 'Plate-Loaded Seated Row', equipment: 'Plate Loaded', defaultSets: 3, defaultReps: '10-12', cue: 'Chest on the pad, back flat. Row the handles to your torso and squeeze your shoulder blades together. Slow return — feel the stretch.' },
     { name: 'Plate-Loaded Low Row', equipment: 'Plate Loaded', defaultSets: 3, defaultReps: '10-12', cue: 'Brace your chest on the pad. Pull low and into your stomach. Squeeze the mid-back. Keep it smooth — no jerking with the lower back.' },
@@ -91,6 +92,7 @@ export const exerciseLibrary = {
 
   BICEPS: [
     { name: 'Machine Preacher Curl', equipment: 'Pin Loaded', defaultSets: 3, defaultReps: '10-15', cue: 'Armpits into the top of the pad, chest against it. Curl up and squeeze, then lower all the way until the arms are long. The pad stops you cheating with your shoulders.' },
+    { name: 'Plate-Loaded Preacher Curl', equipment: 'Plate Loaded', defaultSets: 3, defaultReps: '10-12', cue: 'Set the seat so your armpits sit on the top of the pad. Curl the handles up and squeeze, then lower for three seconds until the arms are almost straight. Do not let the plates drop you into the bottom.' },
     { name: 'Dumbbell Preacher Curl', equipment: 'Free Weight', defaultSets: 3, defaultReps: '10-12', cue: 'Upper arm flat on the pad, one arm at a time. Curl to a hard squeeze, then take three seconds to lower to a full stretch. Do not bounce out of the bottom — that is how elbows get sore.' },
     { name: 'Dumbbell Curl', equipment: 'Free Weight', defaultSets: 3, defaultReps: '10-12', cue: 'Keep elbows pinned at sides. Curl fully. Squeeze bicep at the top. Control the descent — 3 seconds down.' },
     { name: 'Dumbbell Hammer Curl', equipment: 'Free Weight', defaultSets: 3, defaultReps: '10-12', cue: 'Neutral grip — thumbs up. Keep elbows pinned. Curl to shoulder. Squeeze at the top. Slow return.' },
@@ -109,10 +111,12 @@ export const exerciseLibrary = {
     { name: 'Cable Pushdown (Rope)', equipment: 'Cable', defaultSets: 3, defaultReps: '12-15', cue: 'Split the rope at the bottom. Squeeze triceps hard. Keep elbows pinned. Control the return.' },
     { name: 'Cable Overhead Tricep Extension', equipment: 'Cable', defaultSets: 3, defaultReps: '12-15', cue: 'Face away from cable. Keep elbows close to head. Extend fully. Control the return — feel the stretch.' },
     { name: 'Tricep Dip', equipment: 'Bodyweight', defaultSets: 3, defaultReps: '10-15', cue: 'Keep your torso upright — that keeps the work on the triceps rather than the chest. Lower until the elbows hit 90 degrees. Drive up without locking out.' },
+    { name: 'Triceps Press Machine', equipment: 'Pin Loaded', defaultSets: 3, defaultReps: '10-12', cue: 'Sit tall with the thigh pad snug. Hands on the handles by your sides. Press down until the arms are straight, squeeze the triceps, then let the handles rise slowly. Keep elbows close to your body and shoulders down.' },
   ],
 
   CORE: [
     { name: 'Vertical Crunch', equipment: 'Plate Loaded', defaultSets: 3, defaultReps: '12-15', cue: 'Sit with your back on the pad, shins under the rollers and hands on the overhead handles. Curl your chest down toward your knees by crunching your abs, not by pulling with your arms. Pause, squeeze, then come back up slowly without letting the plates slam.' },
+    { name: 'Abdominal Crunch Machine', equipment: 'Pin Loaded', defaultSets: 3, defaultReps: '12-15', cue: 'Set the seat so the handles sit by your shoulders. Hold them lightly and curl your ribs toward your hips, rounding your back. The abs do the work, not your arms. Pause at the bottom, then come up slowly.' },
     { name: 'Standing Ab Twist', equipment: 'Plate Loaded', defaultSets: 3, defaultReps: '12 each side', cue: 'Knee pad up for beginners, down for harder. Stand on the platform, hands on the handles. Lift the knob, then twist the handles across to the other side by rotating through your torso. Keep your hips facing forward and control the return. Do all the reps on one side, then switch.' },
     { name: 'Cable Crunch', equipment: 'Cable', defaultSets: 3, defaultReps: '15-20', cue: 'Kneel facing cable. Pull rope to sides of head. Crunch down — lead with chest to knees. Squeeze abs at the bottom.' },
     { name: 'Cable Woodchop', equipment: 'Cable', defaultSets: 3, defaultReps: '12-15 each side', cue: 'Set cable high. Pull diagonally down across body. Rotate through core. Control the return.' },
