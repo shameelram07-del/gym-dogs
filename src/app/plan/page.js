@@ -9,6 +9,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import { useMsal } from '@/lib/me';
 import BottomNav from '@/components/BottomNav';
+import DaySheet from '@/components/DaySheet';
 import { todayISO, onDayChange } from '@/lib/day';
 import { captureError } from '@/lib/monitoring';
 import { eyebrow, chip } from '@/lib/ui';
@@ -56,6 +57,7 @@ export default function PlanPage() {
   const [starting, setStarting] = useState(false);
   const [startError, setStartError] = useState('');
   const [skipping, setSkipping] = useState(false);
+  const [openDay, setOpenDay] = useState(null); // date of the day sheet, or null
   // Everything here depends on today's date on THIS phone. The page is built
   // ahead of time on a server with another date, so draw it only once mounted;
   // otherwise React sees two different pages and throws a hydration error.
@@ -190,12 +192,12 @@ export default function PlanPage() {
               </button>
               <div style={row}>
                 {todayGymSkipped ? <span style={skipBox}><Dash /></span> : <span style={tickBox(todayGym)}>{todayGym && <Tick />}</span>}
-                <span style={{ flex: 1, minWidth: 0 }}>
+                <button onClick={() => setOpenDay(today.date)} aria-label={`See today's ${today.name} exercises`} style={{ flex: 1, minWidth: 0, minHeight: 44, background: 'none', border: 'none', padding: 0, color: 'var(--ink)', textAlign: 'left', cursor: 'pointer' }}>
                   <span style={{ display: 'block', fontSize: 15, fontWeight: 600 }}>Gym &middot; {today.name}</span>
                   <span style={{ display: 'block', fontSize: 13, color: 'var(--ink-2)', marginTop: 2 }}>
-                    {todayGymSkipped ? 'Skipped today' : `${today.exercises.slice(0, 2).map((e) => e.name).join(', ')} + ${today.exercises.length - 2} more`}
+                    {todayGymSkipped ? 'Skipped today' : `${today.exercises.length} exercises · tap to see them`}
                   </span>
-                </span>
+                </button>
                 {!todayGym && (
                   <button onClick={toggleGymSkip} disabled={skipping || !userId} style={{ ...linkBtn, opacity: skipping ? 0.6 : 1 }}>
                     {skipping ? '…' : todayGymSkipped ? 'Undo' : 'Skip'}
@@ -233,7 +235,8 @@ export default function PlanPage() {
               g && 'Gym done', gs && 'Gym skipped', !r && !rs && !g && !gs && d.focus,
             ].filter(Boolean).join(' · ');
             return (
-              <div key={d.date} className="gd-row" style={{
+              <button key={d.date} className="gd-row" disabled={d.rest} onClick={() => setOpenDay(d.date)} aria-label={d.rest ? undefined : `${d.day} ${d.name}: see the session`} style={{
+                width: '100%', textAlign: 'left', color: 'var(--ink)', cursor: d.rest ? 'default' : 'pointer', font: 'inherit',
                 animationDelay: `${0.3 + i * 0.07}s`, display: 'flex', alignItems: 'center', gap: 14, padding: '14px 16px', borderRadius: 18,
                 background: d.rest ? 'transparent' : isToday ? 'var(--soft)' : 'var(--card)',
                 border: isToday ? '2px solid var(--ember)' : d.rest ? '1px dashed var(--line)' : '1px solid var(--line)',
@@ -244,10 +247,15 @@ export default function PlanPage() {
                   {detail && <span style={{ display: 'block', fontSize: 13, color: 'var(--ink-2)', marginTop: 2 }}>{detail}</span>}
                 </span>
                 <span style={{ fontSize: 12, fontWeight: 700, letterSpacing: '0.06em', color: g ? 'var(--ink)' : gs ? 'var(--ink-3)' : isToday ? 'var(--ember)' : 'var(--ink-3)' }}>{status}</span>
-              </div>
+                {!d.rest && <span aria-hidden="true" style={{ color: 'var(--ink-3)', fontSize: 18 }}>&rsaquo;</span>}
+              </button>
             );
           })}
         </div>
+
+        <button onClick={() => router.push('/history')} style={{ ...linkBtn, alignSelf: 'flex-start', marginTop: -8, padding: 0, color: 'var(--ink)' }}>
+          All past workouts &rsaquo;
+        </button>
 
         {/* ── RUNS ── */}
         <div style={{ ...card, padding: 20, display: 'flex', flexDirection: 'column', gap: 12 }}>
@@ -281,6 +289,15 @@ export default function PlanPage() {
         </button>
       </div>
 
+      {openDay && (() => {
+        const d = week.find((x) => x.date === openDay);
+        if (!d || d.rest) return null;
+        return (
+          <DaySheet day={d} isToday={d.date === day} starting={starting}
+            logs={train.filter((l) => l.date === d.date && !isRunLog(l))}
+            onStart={startGym} onClose={() => setOpenDay(null)} />
+        );
+      })()}
       {sheet && <RunSheet userId={userId} date={day} existing={todayRun} skipped={todayRunSkipped} best3k={best3k} onClose={() => setSheet(false)} onSaved={() => { setSheet(false); load(); }} />}
       <BottomNav />
     </div>

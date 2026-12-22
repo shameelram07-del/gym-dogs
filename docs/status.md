@@ -881,3 +881,12 @@ Still needed: frontend push (docs only, nothing user-facing)
 - So far 25 pictures (8 with video). The other ~40 exist on Shameel's PC
   (`Documents\Claude\Projects\Gym dogs\exercise-art\`) but only 20 uploaded; to add more,
   drop the files in and add the slug to IMAGES / VIDEOS.
+
+## 2026-12-22 — Plan: see any day's session without starting it
+
+- Plan's gym row ("6 exercises · tap to see them") and every weekday in the week list open a
+  `DaySheet` (src/components/DaySheet.js): the planned exercises with picture/video and cue on
+  tap, and for days already trained, "What you did" (kg × reps per set from gymLogs).
+  Today's sheet has Start; other days are view-only. Nothing is published by looking.
+- "All past workouts ›" under the week list goes to /history.
+- ExercisePhoto / ExerciseMedia moved to src/components/ExerciseArt.js (shared by Train and Plan).
