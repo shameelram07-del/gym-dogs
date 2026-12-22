@@ -15,8 +15,8 @@ import { pickPlan } from '@/lib/plan';
 import { trainingLogs, sorenessOn } from '@/lib/runs';
 import { readiness as readinessOf, goalCheck, liveComment, finishContext } from '@/lib/gymDaddy';
 import GymDaddyCard from '@/components/GymDaddyCard';
+import { exerciseArt } from '@/lib/exerciseArt';
 
-const EXERCISE_PHOTOS = false;
 
 const API_URL = 'https://gymdogs-api-g9d0gve4angygdcj.newzealandnorth-01.azurewebsites.net/api/gymLogs';
 const API_KEY = process.env.NEXT_PUBLIC_API_KEY;
@@ -55,16 +55,10 @@ const DEMO_PLAN = {
  */
 const isLogged = (s) => !!((s.reps && String(s.reps).trim()) || s.done);
 
-function toSlug(name) {
-  return name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
-}
-
 function ExercisePhoto({ name, size = 80 }) {
   const [error, setError] = useState(false);
-  const slug = toSlug(name);
-  // No photos in /public/images/exercises yet, so every exercise asked for a
-  // file that 404'd before falling back. Turn on once the photos are added.
-  if (!EXERCISE_PHOTOS || error) {
+  const art = exerciseArt(name);
+  if (!art || error) {
     return (
       <div style={{
         width: size, height: size, borderRadius: 14, flexShrink: 0,
@@ -75,8 +69,33 @@ function ExercisePhoto({ name, size = 80 }) {
   }
   return (
     <div style={{ width: size, height: size, borderRadius: 14, flexShrink: 0, overflow: 'hidden', border: '1px solid var(--line)', background: 'var(--soft)' }}>
-      <img src={`/images/exercises/${slug}.jpg`} alt={name} onError={() => setError(true)}
-        style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+      <img src={art.image} alt="" loading="lazy" onError={() => setError(true)}
+        style={{ width: '100%', height: '100%', objectFit: 'cover', objectPosition: 'center 40%' }} />
+    </div>
+  );
+}
+
+// The big picture on the open exercise card: a muted looping video where one
+// exists (only ever one on screen, the open card), else the still. Reduced
+// motion gets the still.
+function ExerciseMedia({ name }) {
+  const [failed, setFailed] = useState(false);
+  // Only rendered once the plan has loaded in the browser, so window exists.
+  const [still] = useState(() => {
+    try { return window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch { return false; }
+  });
+  const art = exerciseArt(name);
+  if (!art || failed) return null;
+  const box = { margin: '12px 18px 0', borderRadius: 18, overflow: 'hidden', aspectRatio: '16 / 9', background: 'var(--soft)' };
+  const fill = { width: '100%', height: '100%', objectFit: 'cover', display: 'block' };
+  return (
+    <div style={box}>
+      {art.video && !still ? (
+        <video key={art.video} src={art.video} poster={art.image} autoPlay muted loop playsInline preload="auto"
+          aria-label={`${name} demo`} onError={() => setFailed(true)} style={fill} />
+      ) : (
+        <img src={art.image} alt={`${name} demo`} onError={() => setFailed(true)} style={fill} />
+      )}
     </div>
   );
 }
@@ -923,6 +942,8 @@ export default function WorkoutPage() {
                     </div>
                   </div>
                 </div>
+
+                <ExerciseMedia name={ex.name} />
 
                 {showGuide && ex.cue && (
                   <div style={{ margin: '12px 18px 0', background: 'var(--accent-tint)', borderRadius: 12, padding: '10px 14px' }}>

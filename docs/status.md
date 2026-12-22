@@ -867,3 +867,17 @@ Still needed: frontend push (docs only, nothing user-facing)
 - Removed from the rotation: RDLs (barbell + DB), 45° back extension, Smith/hack/pendulum/goblet squats, standing calf raise, crunch machines, ab twist, woodchop, side bend, ab wheel.
 - Legs: leg press, belt squat, split squat/lunges, glute coaster/drive, leg extension, hip abduction/kickback, seated or leg-press calf raise. Core: plank, side plank, dead bug, bird dog, Pallof press (new library entries).
 - AI prompts (Home notes, Train finish note) now say: never suggest deadlifts or loaded spinal bending/twisting. Rule is written at the top of `weekPlan.js`.
+
+## 2026-12-22 — Exercise pictures of Shameel in Train
+
+- Illustrations of Shameel doing each exercise (made in ChatGPT by Claude co-op from a
+  handover prompt) now show on Train: a thumbnail on each exercise row, and the big picture
+  on the open card. Where a 4-second loop video exists it plays muted on the open card only
+  (still image under `prefers-reduced-motion`).
+- Files: `public/images/exercises/<slug>.webp` (960 px, ~15 KB) and `<slug>.mp4` (~50 KB).
+  `src/lib/exerciseArt.js` maps exercise names to files (ALIAS for odd names) and lists the
+  files that exist: a missing file on SWA returns the dashboard page, so only list real ones.
+- `/images/*` added to `navigationFallback.exclude` in `staticwebapp.config.json`.
+- So far 25 pictures (8 with video). The other ~40 exist on Shameel's PC
+  (`Documents\Claude\Projects\Gym dogs\exercise-art\`) but only 20 uploaded; to add more,
+  drop the files in and add the slug to IMAGES / VIDEOS.
