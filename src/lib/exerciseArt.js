@@ -13,15 +13,18 @@ const IMAGES = new Set([
   'cable-overhead-tricep-extension', 'cable-pushdown-rope', 'cable-pushdown-straight-bar',
   'cable-seated-row', 'cable-single-arm-curl', 'cable-single-arm-row', 'db-lateral-raise',
   'dead-bug', 'nordic-curl', 'pallof-press', 'plank', 'side-plank',
+  'incline-dumbbell-press', 'db-overhead-press', 'flat-db-press', 'db-hammer-curl', 'db-curl',
 ]);
 
 const VIDEOS = new Set([
   'bird-dog', 'cable-lateral-raise', 'db-lateral-raise', 'dead-bug', 'nordic-curl',
   'pallof-press', 'plank', 'side-plank',
+  'incline-dumbbell-press', 'db-overhead-press', 'flat-db-press', 'db-hammer-curl', 'db-curl',
 ]);
 
 const ALIAS = {
   'Incline DB Press': 'incline-dumbbell-press',
+  'Incline Dumbbell Press': 'incline-dumbbell-press',
   'Flat Dumbbell Press': 'flat-db-press',
   'Flat DB Press': 'flat-db-press',
   'Plate-Loaded Seated Chest Press': 'seated-chest-press',
