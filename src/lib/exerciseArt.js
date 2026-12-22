@@ -14,12 +14,16 @@ const IMAGES = new Set([
   'cable-seated-row', 'cable-single-arm-curl', 'cable-single-arm-row', 'db-lateral-raise',
   'dead-bug', 'nordic-curl', 'pallof-press', 'plank', 'side-plank',
   'incline-dumbbell-press', 'db-overhead-press', 'flat-db-press', 'db-hammer-curl', 'db-curl',
+  'seated-calf-raise', 'leg-extension', 'rear-delt-fly-db', 'chest-dip', 'db-walking-lunges',
+  'db-single-arm-row', 'face-pull',
 ]);
 
 const VIDEOS = new Set([
   'bird-dog', 'cable-lateral-raise', 'db-lateral-raise', 'dead-bug', 'nordic-curl',
   'pallof-press', 'plank', 'side-plank',
   'incline-dumbbell-press', 'db-overhead-press', 'flat-db-press', 'db-hammer-curl', 'db-curl',
+  'seated-calf-raise', 'chest-dip', 'db-single-arm-row', 'leg-extension', 'rear-delt-fly-db',
+  'cable-kickback', 'db-walking-lunges', 'bulgarian-split-squat',
 ]);
 
 const ALIAS = {

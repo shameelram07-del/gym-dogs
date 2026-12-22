@@ -890,3 +890,8 @@ Still needed: frontend push (docs only, nothing user-facing)
   Today's sheet has Start; other days are view-only. Nothing is published by looking.
 - "All past workouts ›" under the week list goes to /history.
 - ExercisePhoto / ExerciseMedia moved to src/components/ExerciseArt.js (shared by Train and Plan).
+
+## 2026-12-22 — 7 more exercise pictures, 8 more videos
+- New pictures: Seated Calf Raise, Leg Extension, Rear Delt Fly (DB), Chest Dip, DB Walking Lunges, DB Single Arm Row, Face Pull.
+- New videos: all of those except Face Pull, plus Cable Kickback and Bulgarian Split Squat.
+- 37 exercises now have a picture, 21 a video. Pushdowns still picture-only (videos not received yet).
