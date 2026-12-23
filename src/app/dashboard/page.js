@@ -20,9 +20,12 @@ const API = 'https://gymdogs-api-g9d0gve4angygdcj.newzealandnorth-01.azurewebsit
 // Fetch JSON from the API without letting one bad response take the whole
 // dashboard down. An error body isn't JSON, so calling res.json() on it throws
 // "Unexpected end of JSON input" — returns null instead, and the caller carries on.
+const LOAD_TIMEOUT_MS = 20000;
 async function getJson(url, key, label) {
   try {
-    const res = await fetch(url, { headers: { 'x-functions-key': key } });
+    // A cold or stuck API used to leave Home on dashes with no Gym Daddy and no
+    // error. Give up after 20 s so the retry message can show.
+    const res = await fetch(url, { headers: { 'x-functions-key': key }, signal: AbortSignal.timeout(LOAD_TIMEOUT_MS) });
     if (!res.ok) {
       console.error(`Dashboard: ${label} failed (${res.status} ${res.statusText})`);
       captureError(new Error(`${label} failed (${res.status})`), {
@@ -651,6 +654,40 @@ export default function DashboardPage() {
         </div>
         </Reveal>
 
+        {/* ── GYM DADDY: readiness + goals, right under today's session so it is
+            seen without scrolling. Shows a holding card while Home loads and a
+            retry if the API didn't answer, instead of silently vanishing. ── */}
+        {!gd && (
+          <div style={{ background: 'var(--card)', border: '1px solid var(--line)', borderRadius: 26, padding: 18, marginBottom: 14 }}>
+            <p style={{ margin: 0, fontSize: 12, fontWeight: 700, letterSpacing: '0.12em', textTransform: 'uppercase', color: 'var(--ink-3)' }}>Gym Daddy</p>
+            <p style={{ margin: '6px 0 0', fontSize: 15, fontWeight: 600, color: 'var(--ink-2)' }}>
+              {loading ? 'Reading your training…' : 'Couldn\u2019t reach your data just now.'}
+            </p>
+            {!loading && userId && (
+              <button onClick={() => { setLoading(true); loadDashboardData(userId); }}
+                style={{ ...chipStyle(true), minHeight: 44, padding: '0 18px', fontSize: 14, marginTop: 12 }}>Try again</button>
+            )}
+          </div>
+        )}
+        {gd && (
+          <Reveal delay={180}>
+            <GymDaddyCard ready={gd.ready} headline={gd.ready.advice}
+              detail={gd.ready.why.length ? `Why: ${gd.ready.why.join(', ').toLowerCase()}.` : ''}
+              goals={gd.goals} style={{ marginBottom: 14 }}>
+              <div>
+                <p style={{ margin: '0 0 8px', fontSize: 13, fontWeight: 600, color: 'var(--ink-2)' }}>How sore are you today?</p>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 8 }}>
+                  {SORENESS.map(([k, label]) => (
+                    <button key={k} onClick={() => checkIn(k)} aria-pressed={sore === k}
+                      style={{ ...chipStyle(sore === k), minHeight: 44, padding: '0 8px', fontSize: 14 }}>{label}</button>
+                  ))}
+                </div>
+                {soreError && <p role="alert" style={{ margin: '8px 0 0', fontSize: 13, color: 'var(--red-ink)' }}>{soreError}</p>}
+              </div>
+            </GymDaddyCard>
+          </Reveal>
+        )}
+
         {/* ── WEEK STRIP ── trained = filled white, today = white outline. No ember. */}
         {weekDays.length > 0 && (
           <Reveal>
@@ -694,25 +731,6 @@ export default function DashboardPage() {
           <span style={{ color: 'var(--ink-3)', fontSize: 18 }}>›</span>
         </button>
         </Reveal>
-        {/* ── GYM DADDY: readiness + goals, recomputed every time Home loads ── */}
-        {gd && (
-          <Reveal delay={180}>
-            <GymDaddyCard ready={gd.ready} headline={gd.ready.advice}
-              detail={gd.ready.why.length ? `Why: ${gd.ready.why.join(', ').toLowerCase()}.` : ''}
-              goals={gd.goals} style={{ marginBottom: 14 }}>
-              <div>
-                <p style={{ margin: '0 0 8px', fontSize: 13, fontWeight: 600, color: 'var(--ink-2)' }}>How sore are you today?</p>
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 8 }}>
-                  {SORENESS.map(([k, label]) => (
-                    <button key={k} onClick={() => checkIn(k)} aria-pressed={sore === k}
-                      style={{ ...chipStyle(sore === k), minHeight: 44, padding: '0 8px', fontSize: 14 }}>{label}</button>
-                  ))}
-                </div>
-                {soreError && <p role="alert" style={{ margin: '8px 0 0', fontSize: 13, color: 'var(--red-ink)' }}>{soreError}</p>}
-              </div>
-            </GymDaddyCard>
-          </Reveal>
-        )}
 
         {/* ── AI COACH ── */}
         <Reveal delay={220}>

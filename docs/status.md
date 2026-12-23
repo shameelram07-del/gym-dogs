@@ -902,3 +902,10 @@ Still needed: frontend push (docs only, nothing user-facing)
 - Already covered, not added: Biceps Curl (= Machine Preacher Curl), Leg Curl (= Seated Leg Curl), Abduction.
 - Back Extension machine deliberately NOT added: loaded spinal flexion/extension, unsafe for L4/L5.
 - Plan unchanged; the new machines show in the swap picker and Coach builder.
+
+## 2026-12-23 — Physique check: plan tweak, and Gym Daddy moved up on Home
+- Plan: incline press is 4 sets on Push and Upper (Upper week C is now Incline Barbell, not Flat DB);
+  Upper gets 2 extra lateral-raise sets. 10 lateral and 8 incline sets a week.
+- Home: Gym Daddy card now sits right under today's session. While Home loads it shows
+  "Reading your training…"; if the API doesn't answer, "Couldn't reach your data" + Try again.
+- Home fetches now give up after 20 s (AbortSignal.timeout), so a cold/stuck API can't leave dashes forever.
