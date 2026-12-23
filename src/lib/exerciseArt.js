@@ -29,6 +29,7 @@ const VIDEOS = new Set([
 const ALIAS = {
   'Incline DB Press': 'incline-dumbbell-press',
   'Incline Dumbbell Press': 'incline-dumbbell-press',
+  'Machine Leg Extension': 'leg-extension',
   'Flat Dumbbell Press': 'flat-db-press',
   'Flat DB Press': 'flat-db-press',
   'Plate-Loaded Seated Chest Press': 'seated-chest-press',

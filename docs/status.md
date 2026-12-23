@@ -895,3 +895,10 @@ Still needed: frontend push (docs only, nothing user-facing)
 - New pictures: Seated Calf Raise, Leg Extension, Rear Delt Fly (DB), Chest Dip, DB Walking Lunges, DB Single Arm Row, Face Pull.
 - New videos: all of those except Face Pull, plus Cable Kickback and Bulgarian Split Squat.
 - 37 exercises now have a picture, 21 a video. Pushdowns still picture-only (videos not received yet).
+
+## 2026-12-23 — Star Trac pin-loaded machines added to the catalogue
+- From gym photos: Machine Pec Fly, Machine Rear Delt Fly, Machine Lat Pulldown, Machine Seated Row,
+  Machine Shoulder Press, Machine Leg Extension (uses the leg-extension picture), Machine Hip Adduction.
+- Already covered, not added: Biceps Curl (= Machine Preacher Curl), Leg Curl (= Seated Leg Curl), Abduction.
+- Back Extension machine deliberately NOT added: loaded spinal flexion/extension, unsafe for L4/L5.
+- Plan unchanged; the new machines show in the swap picker and Coach builder.
