@@ -24,9 +24,13 @@ const PLANS_KEY = process.env.NEXT_PUBLIC_PLANS_API_KEY;
 // twisting (crunch machines, ab twist, woodchop, side bend, ab wheel, back
 // extension). Core is "hold still" work: planks, dead bug, bird dog, Pallof press.
 // Keep it that way when editing this plan.
+//
+// 23 Dec 2026 physique check: upper chest and shoulder width lag, so incline
+// work is 4 sets on Push and Upper (Upper is always an incline now) and Upper
+// gets 2 extra lateral-raise sets: 10 lateral sets and 8 incline sets a week.
 const WEEK = {
   1: { name: 'Push', focus: 'Chest, shoulders, triceps', run: 'Easy pace', rows: [
-    [['Plate-Loaded Incline Chest Press', 'Incline Dumbbell Press', 'Incline Barbell Bench Press'], 3, '8-10'],
+    [['Plate-Loaded Incline Chest Press', 'Incline Dumbbell Press', 'Incline Barbell Bench Press'], 4, '8-10'],
     [['Plate-Loaded Seated Chest Press', 'Flat Dumbbell Press', 'Plate-Loaded Decline Chest Press'], 3, '10-12'],
     [['Plate-Loaded Shoulder Press', 'Dumbbell Overhead Press', 'Arnold Press'], 3, '10'],
     [['Cable Lateral Raise', 'Machine Lateral Raise', 'Dumbbell Lateral Raise'], 4, '15'],
@@ -51,12 +55,13 @@ const WEEK = {
     [['Seated Calf Raise (Machine)', 'Calf Raise on Leg Press', 'Seated Calf Raise (Machine)'], 3, '15'],
   ] },
   4: { name: 'Upper', focus: 'Lighter push and pull', run: 'With 4 x 20 s faster bursts', rows: [
-    [['Incline Dumbbell Press', 'Plate-Loaded Incline Chest Press', 'Flat Dumbbell Press'], 3, '10'],
+    [['Incline Dumbbell Press', 'Plate-Loaded Incline Chest Press', 'Incline Barbell Bench Press'], 4, '10'],
     [['Cable Lat Pulldown', 'Plate-Loaded High Row', 'Cable Lat Pull-Around'], 3, '10'],
     [['Arnold Press', 'Dumbbell Overhead Press', 'Plate-Loaded Shoulder Press'], 3, '10'],
     [['Cable Seated Row', ['Cable Single Arm Row', '12 each'], 'Plate-Loaded Chest-Supported Row'], 3, '12'],
     [['Cable Pushdown (Straight Bar)', 'Dumbbell Overhead Extension', 'Triceps Press Machine'], 2, '12'],
     [['Cable Curl (Straight Bar)', 'Dumbbell Curl', 'Cable Single Arm Curl'], 2, '12'],
+    [['Machine Lateral Raise', 'Cable Lateral Raise', 'Dumbbell Lateral Raise'], 2, '15'],
   ] },
   5: { name: 'Hams + Core', focus: 'Hamstrings, glutes, back-safe core', run: 'Easy pace', rows: [
     [['Total Glute', ['Plate-Loaded Glute Drive', '10'], 'Total Glute'], 3, '10'],
