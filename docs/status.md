@@ -941,3 +941,13 @@ Still needed: frontend push (docs only, nothing user-facing)
 - Home says "you missed X" only when that day was really missed; otherwise "X moved here from Tue".
 - Two make-ups on one Sunday now both count (`week.sessionsDone`); made-up days show CAUGHT UP, not MISSED.
 - Day review: a missed session "moves to tomorrow" only if it does; no run suggested for a weekend.
+
+## 2026-12-27 — Lint clean, 9 more exercise videos
+- `npm run lint` now reports 0 problems (was 28). `useUserId()` / `useMounted()` in lib/me.js replace the
+  "set the user id in an effect" code on every page. Values that can be worked out while drawing no longer
+  sit in state: Train save status, Eat coach note, You join date, theme (lib/theme.js notifies listeners).
+- Removed Train's localhost demo mode (unreachable since login was removed).
+- New lint rule `no-undef`: a removed or misspelt name now fails lint. `no-img-element` is off on purpose
+  (static export, images already sized).
+- Videos added: angled leg press, Arnold press, belt squat, cable curl (rope, straight bar), cable fly
+  (both), lat pull-around, cable lat pulldown. 30 exercises now have a video. What is left: docs/art-next.md.

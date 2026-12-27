@@ -34,11 +34,15 @@ export function getTheme() {
   return saved || readCookie() || 'dark';
 }
 
+// Everything on screen that shows the theme, told whenever it changes.
+const listeners = new Set();
+
 export function setTheme(t) {
   const next = valid(t) || 'dark';
   document.documentElement.setAttribute('data-theme', next);
   try { localStorage.setItem(THEME_KEY, next); } catch (e) { console.warn('theme: could not save to localStorage', e); }
   try { document.cookie = `gd-theme=${next}; path=/; max-age=${COOKIE_MAX_AGE}; samesite=lax; secure`; } catch (e) { console.warn('theme: could not save cookie', e); }
+  listeners.forEach((fn) => fn());
   return next;
 }
 
@@ -51,10 +55,11 @@ export function watchTheme(onChange) {
     const t = saved || readCookie();
     if (t && t !== document.documentElement.getAttribute('data-theme')) {
       document.documentElement.setAttribute('data-theme', t);
-      onChange?.(t);
+      onChange();
     }
   };
+  listeners.add(onChange);
   window.addEventListener('storage', sync);
   window.addEventListener('pageshow', sync);
-  return () => { window.removeEventListener('storage', sync); window.removeEventListener('pageshow', sync); };
+  return () => { listeners.delete(onChange); window.removeEventListener('storage', sync); window.removeEventListener('pageshow', sync); };
 }

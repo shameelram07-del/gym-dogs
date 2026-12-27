@@ -1,9 +1,9 @@
 'use client';
 import { todayISO, toLocalISO } from '@/lib/day';
 
-import { useState, useEffect, useMemo } from 'react';
-import { useRouter } from 'next/navigation';
-import { useMsal } from '@/lib/me';
+import { useState, useEffect, useMemo, Suspense } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { useUserId } from '@/lib/me';
 import BottomNav from '@/components/BottomNav';
 import Reveal from '@/components/Reveal';
 import { heatLevel, heatMax, heatStyle } from '@/lib/heat';
@@ -37,30 +37,20 @@ function toIso(y, m, d) {
   return `${y}-${String(m + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
 }
 
+// useSearchParams needs a Suspense boundary in a pre-built (static) page.
 export default function HistoryPage() {
+  return <Suspense fallback={null}><History /></Suspense>;
+}
+
+function History() {
   const router = useRouter();
-  const { accounts, inProgress } = useMsal();
-  const [userId, setUserId] = useState(null);
+  const userId = useUserId();
   const [logs, setLogs] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [month, setMonth] = useState(() => { const d = new Date(); d.setDate(1); d.setHours(0, 0, 0, 0); return d; });
-  const [selected, setSelected] = useState(todayISO());
-
-  useEffect(() => {
-    if (inProgress !== 'none') return;
-    if (accounts.length === 0) { router.push('/dashboard'); return; }
-    setUserId(accounts[0].localAccountId);
-  }, [accounts, inProgress, router]);
-
-  // Open a specific day if arrived via ?date=YYYY-MM-DD (e.g. dashboard week strip)
-  useEffect(() => {
-    const p = new URLSearchParams(window.location.search).get('date');
-    if (p && /^\d{4}-\d{2}-\d{2}$/.test(p)) {
-      setSelected(p);
-      const dt = new Date(p + 'T00:00:00');
-      setMonth(new Date(dt.getFullYear(), dt.getMonth(), 1));
-    }
-  }, []);
+  // Opens on ?date=YYYY-MM-DD if given (e.g. from the dashboard week strip), else today.
+  const asked = useSearchParams().get('date');
+  const [selected, setSelected] = useState(() => (/^\d{4}-\d{2}-\d{2}$/.test(asked || '') ? asked : todayISO()));
+  const [month, setMonth] = useState(() => { const d = new Date(selected + 'T00:00:00'); return new Date(d.getFullYear(), d.getMonth(), 1); });
 
   useEffect(() => {
     if (!userId) return;

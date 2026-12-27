@@ -146,20 +146,20 @@ export default function AddFoodSheet({ profile, userId, onAdd, onSaveFavourites,
     onClose();
   }
 
-  // Pre-fill the meal name from whatever came back, but stop overwriting it the
-  // moment the user starts typing their own.
-  useEffect(() => {
-    setMealName(aiResult && aiResult.items ? mealNameFrom(aiResult.items) : '');
-  }, [aiResult]);
-
   const favourites = (profile && profile.foodFavourites) || [];
   const myFoods = searchCustomFoods((profile && profile.foodCustom) || [], q);
+
+  function typeQuery(text) {
+    setQ(text);
+    const long = text.trim().length >= 2;
+    setSearching(long);
+    if (!long) setResults(null);
+  }
 
   // Debounced search — Open Food Facts rate-limits search hard, so don't fire per keystroke.
   useEffect(() => {
     clearTimeout(searchTimer.current);
-    if (q.trim().length < 2) { setResults(null); setSearching(false); return; }
-    setSearching(true);
+    if (q.trim().length < 2) return;
     // The cleanup cancels the timer, but not a request already in flight. Without
     // this flag a slow response for an earlier query lands after a newer one and
     // replaces the right results with stale ones.
@@ -245,7 +245,7 @@ export default function AddFoodSheet({ profile, userId, onAdd, onSaveFavourites,
   async function runAiText() {
     const hint = aiText.trim();
     if (!hint && !photoPreview) return;
-    setAiBusy(true); setAiError(null); setAiResult(null);
+    setAiBusy(true); setAiError(null); setAiResult(null); setMealName('');
     setFromPhoto(!!photoPreview);
     try {
       const r = photoPreview
@@ -253,7 +253,9 @@ export default function AddFoodSheet({ profile, userId, onAdd, onSaveFavourites,
         : await aiFromText(hint, userId);
       // Everything below reads `.items` as an array; a reply without one is
       // treated as "nothing spotted" rather than crashing the sheet.
-      setAiResult(r && Array.isArray(r.items) ? r : { ...(r || {}), items: [] });
+      const result = r && Array.isArray(r.items) ? r : { ...(r || {}), items: [] };
+      setAiResult(result);
+      setMealName(mealNameFrom(result.items)); // a starting point; typing replaces it
       setPerf(r ? { model: r.model, ms: r.ms } : null);
     }
     catch (e) {
@@ -293,7 +295,7 @@ export default function AddFoodSheet({ profile, userId, onAdd, onSaveFavourites,
   async function onPhoto(e) {
     const file = e.target.files && e.target.files[0];
     if (!file) return;
-    setAiBusy(true); setAiError(null); setAiResult(null);
+    setAiBusy(true); setAiError(null); setAiResult(null); setMealName('');
     try {
       const dataUrl = await fileToCompressedDataUrl(file);
       setPhotoPreview(dataUrl);
@@ -454,7 +456,7 @@ export default function AddFoodSheet({ profile, userId, onAdd, onSaveFavourites,
             {/* ── SEARCH ── */}
             {!picked && tab === 'search' && (
               <div>
-                <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search foods…" autoFocus style={field} />
+                <input value={q} onChange={(e) => typeQuery(e.target.value)} placeholder="Search foods…" autoFocus style={field} />
                 {aiError && <p style={{ margin: '12px 0 0', fontSize: 13.5, color: 'var(--orange-ink)', lineHeight: 1.5 }}>{aiError}</p>}
                 {searching && <Spinner label="Searching…" />}
                 {!searching && results && results.length === 0 && (

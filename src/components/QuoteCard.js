@@ -1,15 +1,17 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
+import { useMounted } from '@/lib/me';
 import { quoteOfTheDay, randomQuote } from '@/lib/quotes';
 
 // Renders a Gym Daddy quote. mode: 'daily' (default) or 'random'.
 // plain=true renders a subtle inline line instead of a card.
 // Quote is chosen after mount to avoid static-export hydration mismatch.
 export default function QuoteCard({ mode = 'daily', plain = false }) {
-  const [q, setQ] = useState('');
-  useEffect(() => { setQ(mode === 'random' ? randomQuote() : quoteOfTheDay()); }, [mode]);
-  if (!q) return null;
+  const mounted = useMounted();
+  const [random] = useState(randomQuote); // picked once, so it doesn't change on every redraw
+  if (!mounted) return null;
+  const q = mode === 'random' ? random : quoteOfTheDay();
 
   if (plain) {
     return (

@@ -9,6 +9,7 @@
 // To bring real login back: restore MsalProvider in layout.js and point the
 // imports of `useMsal` back at '@azure/msal-react'.
 
+import { useSyncExternalStore } from 'react';
 import { COACH_ID } from '@/lib/coach';
 
 const ME = {
@@ -26,4 +27,21 @@ const STATE = {
 
 export function useMsal() {
   return STATE;
+}
+
+const never = () => () => {};
+
+/**
+ * False in the pre-built HTML and while React attaches to it, true from then on.
+ * Anything that depends on the phone (today's date, saved settings) must wait
+ * for this, or React logs a hydration mismatch (error #418).
+ */
+export function useMounted() {
+  return useSyncExternalStore(never, () => true, () => false);
+}
+
+/** The signed-in user's id, or null until the page is live on the phone. */
+export function useUserId() {
+  const { accounts } = useMsal();
+  return useMounted() ? accounts[0]?.localAccountId ?? null : null;
 }

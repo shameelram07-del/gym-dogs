@@ -3,7 +3,7 @@ import { todayISO, toLocalISO, onDayChange } from '@/lib/day';
 
 import { useState, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
-import { useMsal } from '@/lib/me';
+import { useMsal, useMounted, useUserId } from '@/lib/me';
 import BottomNav from '@/components/BottomNav';
 import QuoteCard from '@/components/QuoteCard';
 import Reveal from '@/components/Reveal';
@@ -142,10 +142,10 @@ function CountUp({ value, format }) {
 }
 
 // Types text out character by character with a blinking caret — mockup port.
+// Give it key={text}: new words then start from the first letter.
 function TypeText({ text }) {
   const [n, setN] = useState(0);
   useEffect(() => {
-    setN(0);
     if (!text) return;
     const iv = setInterval(() => {
       setN((v) => {
@@ -231,8 +231,11 @@ export default function DashboardPage() {
   const { accounts } = useMsal();
   const router = useRouter();
 
-  const [userName, setUserName]     = useState('');
-  const [userId, setUserId]         = useState('');
+  const [userName, setUserName]     = useState(() => {
+    const a = accounts[0];
+    return titleCase(a?.name && a.name !== 'unknown' && !looksLikeGuid(a.name) ? a.name : a?.username?.split('@')[0] || '');
+  });
+  const userId = useUserId();
   const [weekStats, setWeekStats]   = useState({ sessions: null, kgLifted: null, streak: null });
   const [weekDays, setWeekDays]     = useState([]); // [{label, dayNum, trained, isToday}]
   const [levelInfo, setLevelInfo]   = useState(null);
@@ -255,9 +258,7 @@ export default function DashboardPage() {
   // The greeting, date and today's session depend on the phone's clock, and the
   // page is pre-built on a server with another date: draw them only once
   // mounted, or React logs a hydration mismatch (error #418) on every visit.
-  const [mounted, setMounted] = useState(false);
-  // eslint-disable-next-line react-hooks/set-state-in-effect
-  useEffect(() => { setMounted(true); }, []);
+  const mounted = useMounted();
   const [startError, setStartError] = useState('');
   const [heroFailed, setHeroFailed] = useState(null);     // which hero image 404'd
   const [loading, setLoading]       = useState(true);
@@ -271,10 +272,8 @@ export default function DashboardPage() {
     try { localStorage.setItem('gd-setup-dismissed', userId); } catch (e) {}
   };
 
-  // uidArg matters: the first call comes from loadDashboardData, which runs in
-  // the same tick as setUserId(uid) — so the `userId` state is still '' and this
-  // was posting an empty id, leaving the backend without a user to cost-cap or
-  // personalise against.
+  // uidArg lets loadDashboardData pass the id it was called with, so the backend
+  // always has a user to cost-cap and personalise against.
   async function askCoach(promptText, uidArg) {
     const who = uidArg || userId;
     // Standing context for every Home note: never advise lifts that load his back.
@@ -422,17 +421,10 @@ export default function DashboardPage() {
 
   // Declared after loadDashboardData so the effect never reads it before it exists.
   useEffect(() => {
-    if (!accounts || accounts.length === 0) return;
-    const account = accounts[0];
-    const uid = account.localAccountId;
-    setUserId(uid);
-    const msalName = (account.name && account.name !== 'unknown' && !looksLikeGuid(account.name))
-      ? account.name
-      : account.username?.split('@')[0] || '';
-    setUserName(titleCase(msalName));
-    loadDashboardData(uid);
+    if (!userId) return;
+    (async () => { await loadDashboardData(userId); })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [accounts]);
+  }, [userId]);
 
   // A phone left on this screen overnight must not keep showing yesterday: when
   // the local day changes, reload so the week strip, streak, today's plan and
@@ -636,7 +628,6 @@ export default function DashboardPage() {
               the left so the big word always reads. Decorative, so alt="". */}
           {heroSrc && <div className="gd-slab" aria-hidden="true" />}
           {heroSrc && (
-            // eslint-disable-next-line @next/next/no-img-element
             <img
               src={heroSrc} alt="" aria-hidden="true" className="gd-hero-img"
               onError={() => setHeroFailed((f) => (f === heroWanted ? 'all' : heroWanted))}
@@ -824,7 +815,7 @@ export default function DashboardPage() {
           <p style={{ margin: 0, fontSize: 14, lineHeight: 1.55, color: 'var(--on-dark)', minHeight: 22 }}>
             {coachLoading
               ? 'Thinking…'
-              : <TypeText text={coachNote || 'Ready to optimise your performance? Start a session and I will track your progress.'} />}
+              : <TypeText key={coachNote || 'idle'} text={coachNote || 'Ready to optimise your performance? Start a session and I will track your progress.'} />}
           </p>
           {coachNote && !askedWhy && (
             <button onClick={handleAskWhy} style={{

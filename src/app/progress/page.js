@@ -3,8 +3,7 @@ import { todayISO, toLocalISO } from '@/lib/day';
 import { heatLevel, heatMax, heatStyle } from '@/lib/heat';
 
 import { useState, useEffect, useRef } from 'react';
-import { useRouter } from 'next/navigation';
-import { useMsal } from '@/lib/me';
+import { useUserId } from '@/lib/me';
 import BottomNav from '@/components/BottomNav';
 import QuoteCard from '@/components/QuoteCard';
 import Reveal from '@/components/Reveal';
@@ -152,9 +151,7 @@ function recoveryStatus(score) {
 
 
 export default function ProgressPage() {
-  const router = useRouter();
-  const { accounts, inProgress } = useMsal();
-  const [userId, setUserId] = useState(null);
+  const userId = useUserId();
   const [logs, setLogs] = useState([]);
   const [loading, setLoading] = useState(true);
   const [profileRef, setProfileRef] = useState(null);
@@ -186,10 +183,8 @@ export default function ProgressPage() {
   }, [loading]);
 
   useEffect(() => {
-    if (inProgress === 'startup') return;
-    if (accounts.length === 0) { router.push('/dashboard'); return; }
-    const uid = accounts[0].localAccountId;
-    setUserId(uid);
+    if (!userId) return;
+    const uid = userId;
     // A weigh-in taken before the history arrived has nothing safe to merge
     // into, so it waits here. Kept inside the effect deliberately: reaching out
     // to component-scope helpers would make this effect depend on them.
@@ -255,7 +250,7 @@ export default function ProgressPage() {
       }
     };
     fetchProfile();
-  }, [accounts, inProgress, router]);
+  }, [userId]);
 
   useEffect(() => {
     if (!userId) return;

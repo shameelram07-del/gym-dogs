@@ -116,8 +116,7 @@ export function useSessionBuilder({ userId, clients }) {
 
   useEffect(() => {
     if (!userId) return;
-    fetchActivePlan();
-    fetchDrafts();
+    (async () => { await Promise.all([fetchActivePlan(), fetchDrafts()]); })();
   }, [userId, fetchActivePlan, fetchDrafts]);
 
   // ── editing the session ──

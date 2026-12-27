@@ -2,8 +2,7 @@
 import { todayISO, toLocalISO, onDayChange } from '@/lib/day';
 
 import { useState, useEffect, useMemo, useRef } from 'react';
-import { useRouter } from 'next/navigation';
-import { useMsal } from '@/lib/me';
+import { useUserId } from '@/lib/me';
 import BottomNav from '@/components/BottomNav';
 import TargetsSetup from '@/components/TargetsSetup';
 import AddFoodSheet from '@/components/AddFoodSheet';
@@ -89,9 +88,7 @@ function MacroLine({ item }) {
 }
 
 export default function NutritionPage() {
-  const router = useRouter();
-  const { accounts, inProgress } = useMsal();
-  const [userId, setUserId] = useState(null);
+  const userId = useUserId();
   const [profileRef, setProfileRef] = useState(null);
   const [items, setItems] = useState([]);   // flat, in the order they were eaten
   const [waterMl, setWaterMl] = useState(0);
@@ -116,9 +113,10 @@ export default function NutritionPage() {
   // most recent one.
   // The NOTE, not just its text — `kcal` (the total it was written against) has
   // to reach the render, or there is no way to tell that the day has moved on.
-  const [coachNote, setCoachNote] = useState(null);
   const [coachBusy, setCoachBusy] = useState(false);
-  const noteRef = useRef({ date: '', slots: {} });
+  const [notes, setNotes] = useState({ date: '', slots: {} });
+  const noteRef = useRef(notes);
+  const keepNotes = (next) => { noteRef.current = next; setNotes(next); };
   // The slot is only marked spent once the call comes back, and a call can be in
   // the air for 20 seconds. Anything logged in that window re-runs the effect
   // against a slot that still looks unspent, so without this the one call a slot
@@ -162,8 +160,7 @@ export default function NutritionPage() {
     setItems([]); itemsRef.current = [];
     setWaterMl(0); waterRef.current = 0;
     // New day, new slots — all three are unspent again.
-    noteRef.current = { date: '', slots: {} };
-    setCoachNote(null);
+    keepNotes({ date: '', slots: {} });
   }), [TODAY]);
 
   // Targets setup
@@ -172,10 +169,8 @@ export default function NutritionPage() {
   const [showMaths, setShowMaths] = useState(false);
 
   useEffect(() => {
-    if (inProgress !== 'none') return;
-    if (accounts.length === 0) { router.push('/dashboard'); return; }
-    const uid = accounts[0].localAccountId;
-    setUserId(uid);
+    if (!userId) return;
+    const uid = userId;
     (async () => {
       try {
         const res = await fetch(`${PROFILES_URL}?userId=${uid}`, { headers: { 'x-functions-key': PROFILES_KEY } });
@@ -205,8 +200,7 @@ export default function NutritionPage() {
               // nothing, and a slot that has already spoken stays spent.
               const cached = readCoachNotes(p.nutrition, todayISO());
               if (Object.keys(cached.slots).length) {
-                noteRef.current = cached;
-                setCoachNote(latestSlotNote(cached));
+                keepNotes(cached);
               }
             }
           }
@@ -222,7 +216,7 @@ export default function NutritionPage() {
         captureError(e, { screen: 'nutrition', action: 'load-day', endpoint: 'userProfiles' });
       }
     })();
-  }, [accounts, inProgress, router]);
+  }, [userId]);
 
   // ── Targets ──────────────────────────────────────────────────────────
   // Recomputed from the saved setup + real weigh-in and intake history, so they
@@ -407,14 +401,13 @@ export default function NutritionPage() {
     // can't be retried on every keystroke. An empty `text` renders the
     // deterministic fallback instead — the card never shows an error.
     const prev = noteRef.current;
-    noteRef.current = {
+    keepNotes({
       date: TODAY,
       slots: {
         ...(prev.date === TODAY ? prev.slots : {}),
         [slot]: { slot, text, itemCount: count, kcal, generatedAt: new Date().toISOString() },
       },
-    };
-    setCoachNote({ slot, text, kcal });
+    });
     setCoachBusy(false);
     coachInFlight.current = false;
     // Persist the cached note against what is on the day RIGHT NOW. Reading the
@@ -426,45 +419,48 @@ export default function NutritionPage() {
     }
   }
 
-  useEffect(() => {
+  // The note on the card: today's latest, worked out rather than stored.
+  const hasTargets = !!targets;
+  const coachNote = useMemo(() => {
     // An empty day must drop any note it was holding, or yesterday's read
     // survives the midnight rollover and gets shown against a blank day.
-    if (items.length === 0) { setCoachNote(null); setCoachBusy(false); return; }
-    // No targets set yet: a model call would only describe generic numbers.
-    if (!userId || !targets) { setCoachBusy(false); return; }
+    if (items.length === 0 || notes.date !== TODAY) return null;
+    const cached = latestSlotNote(notes);
+    if (!cached || !userId || !hasTargets) return cached;
+    // This slot is unspent and the note belongs to an earlier one — you logged
+    // all morning, closed the app, and opened Eat at 16:00. That note quotes
+    // this morning's total against an afternoon header, so it is hidden while
+    // the new one is written and the card reads off the live numbers instead.
+    const slot = slotFor(new Date().getHours());
+    return slot && !notes.slots[slot] && cached.slot !== slot ? null : cached;
+  }, [items, notes, TODAY, userId, hasTargets]);
 
-    const n = noteRef.current;
-    const cached = latestSlotNote(n.date === TODAY ? n : null);
-    // Whatever this slot decides, the card keeps showing the latest note it has.
-    const show = () => setCoachNote(cached);
+  useEffect(() => {
+    // No targets set yet: a model call would only describe generic numbers.
+    if (items.length === 0 || !userId || !hasTargets) return;
 
     // Which moment of the day is this? Before 05:00 there is no slot — those
     // hours belong to the evening that just finished, so nothing new is written
     // and nothing is back-filled later.
     const slot = slotFor(new Date().getHours());
-    if (!slot) { show(); return; }
+    if (!slot) return;
 
     // A spent slot has already had its one call. Adding more food does not buy
     // another one; the next note comes when the next slot opens.
-    if (n.date === TODAY && n.slots[slot]) { show(); return; }
+    const n = noteRef.current;
+    if (n.date === TODAY && n.slots[slot]) return;
 
-    // This slot is unspent and the note on screen belongs to an earlier one —
-    // you logged all morning, closed the app, and opened Eat at 16:00. That note
-    // quotes this morning's total against an afternoon header, so it does not
-    // get shown while we wait: clearing it drops the card back to the
-    // deterministic fallback, which reads off the live numbers. And the 8-second
-    // debounce is there to fold three quick adds into one call, not to make you
-    // stare at a stale read on arrival, so a catch-up fires straight away.
+    // The 8-second debounce folds three quick adds into one call. It is not
+    // there to make you wait on arrival, so a catch-up fires straight away.
+    const cached = latestSlotNote(n.date === TODAY ? n : null);
     const stale = !!cached && cached.slot !== slot;
-    if (stale) setCoachNote(null);
-
     const id = setTimeout(
       () => generateCoachNote(slot, Math.round(total.calories), items.length),
       stale ? 0 : COACH_DEBOUNCE_MS,
     );
     return () => clearTimeout(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [items, userId, TODAY, total.calories, !!targets]);
+  }, [items, userId, TODAY, total.calories, hasTargets]);
 
   // Leaving the screen mid-toast must not fire a setState into nothing.
   useEffect(() => () => {
@@ -761,7 +757,7 @@ export default function NutritionPage() {
             {coachNoteText(coachNote, total.calories, T.calories)
               || coachFallback(total, T, coachHour, unknown, slotFor(coachHour))}
           </p>
-          {coachBusy && (
+          {coachBusy && items.length > 0 && targets && (
             <div style={{ marginTop: 12, height: 6, background: 'var(--on-dark-soft)', borderRadius: 999, overflow: 'hidden' }}>
               <div className="gd-shimbar" style={{ height: '100%', width: '100%', background: 'var(--grad-soft)', borderRadius: 999 }} />
             </div>

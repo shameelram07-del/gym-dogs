@@ -24,6 +24,7 @@ const VIDEOS = new Set([
   'incline-dumbbell-press', 'db-overhead-press', 'flat-db-press', 'db-hammer-curl', 'db-curl',
   'seated-calf-raise', 'chest-dip', 'db-single-arm-row', 'leg-extension', 'rear-delt-fly-db',
   'cable-kickback', 'db-walking-lunges', 'bulgarian-split-squat',
+  'angled-leg-press', 'arnold-press', 'belt-squat', 'cable-curl-rope', 'cable-curl-straight-bar', 'cable-fly-high-to-low', 'cable-fly-low-to-high', 'cable-lat-pull-around', 'cable-lat-pulldown',
 ]);
 
 const ALIAS = {

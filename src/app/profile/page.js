@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
-import { useMsal } from '@/lib/me';
+import { useMsal, useUserId } from '@/lib/me';
 import BottomNav from '@/components/BottomNav';
 import ThemeToggle from '@/components/ThemeToggle';
 import Reveal from '@/components/Reveal';
@@ -60,6 +60,10 @@ function calcTotalSessions(logs) {
 }
 
 // "Member since" = the month of your first logged session (was always the current month).
+const isGuid = (s) => !!s && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(s.trim());
+const accountName = (user) => (user?.name && user.name !== 'unknown' && !isGuid(user.name) ? user.name : user?.username?.split('@')[0] || 'Athlete');
+const initialsOf = (name) => name.split(' ').map((n) => n[0]).join('').toUpperCase().slice(0, 2);
+
 function getJoinDate(logs) {
   const dates = (logs || []).map(l => l.date).filter(Boolean).sort();
   const first = dates.length > 0 ? new Date(dates[0]) : new Date();
@@ -92,13 +96,13 @@ function computeLevel(sessions, volume) {
 
 export default function ProfilePage() {
   const router = useRouter();
-  const { accounts, inProgress } = useMsal();
-  const [userId, setUserId] = useState(null);
-  const [userName, setUserName] = useState('');
-  const [userInitials, setUserInitials] = useState('');
-  const [userEmail, setUserEmail] = useState('');
-  const [joinDate, setJoinDate] = useState('');
+  const { accounts } = useMsal();
+  const userId = useUserId();
+  const [userName, setUserName] = useState(() => accountName(accounts[0]));
+  const userInitials = initialsOf(userName);
   const [logs, setLogs] = useState([]);
+  // First logged day; this month until the logs load. Blank in the pre-built page.
+  const joinDate = userId ? getJoinDate(logs) : '';
   const [statsLoading, setStatsLoading] = useState(true);
   const [editingStats, setEditingStats] = useState(false);
   const [savingStats, setSavingStats] = useState(false);
@@ -114,21 +118,8 @@ export default function ProfilePage() {
   const showNotice = (msg) => { setNotice(msg); setTimeout(() => setNotice(''), 1800); };
 
   useEffect(() => {
-    if (inProgress === 'startup') return;
-    if (accounts.length === 0) { router.push('/dashboard'); return; }
-    const user = accounts[0];
-    const uid = user.localAccountId;
-    setUserId(uid);
-    setUserEmail(user.username || '');
-    setJoinDate(getJoinDate([])); // fallback; replaced by first-log date once logs load
-
-    const isGuid = (s) => !!s && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(s.trim());
-    const entraName = user.name && user.name !== 'unknown' && !isGuid(user.name)
-      ? user.name
-      : user.username?.split('@')[0] || 'Athlete';
-    setUserName(entraName);
-    setUserInitials(entraName.split(' ').map(n => n[0]).join('').toUpperCase().slice(0, 2));
-
+    if (!userId) return;
+    const uid = userId;
     const fetchProfile = async () => {
       try {
         const res = await fetch(`${PROFILES_URL}?userId=${uid}`, { headers: { 'x-functions-key': PROFILES_KEY } });
@@ -140,7 +131,6 @@ export default function ProfilePage() {
             setProfileRef(profile);
             if (typeof profile.name === 'string' && profile.name.trim() && profile.name !== uid && profile.name.length < 50 && !isGuid(profile.name)) {
               setUserName(profile.name);
-              setUserInitials(profile.name.split(' ').map(n => n[0]).join('').toUpperCase().slice(0, 2));
             }
             const savedStats = {
               weight: profile.weight || '', height: profile.height || '',
@@ -155,7 +145,7 @@ export default function ProfilePage() {
       }
     };
     fetchProfile();
-  }, [accounts, inProgress, router]);
+  }, [userId]);
 
   useEffect(() => {
     if (!userId) return;
@@ -167,7 +157,6 @@ export default function ProfilePage() {
           // An empty database can come back as {} rather than [].
           const data = trainingLogs(raw); // skipped days are not training
           setLogs(data);
-          setJoinDate(getJoinDate(data));
         }
       } catch (e) {
         captureError(e, { screen: 'profile', action: 'load-logs', endpoint: 'gymLogs' });
@@ -193,7 +182,6 @@ export default function ProfilePage() {
       });
       if (res.ok) {
         setUserName(name);
-        setUserInitials(initials);
         setProfileRef((prev) => ({ ...(prev || {}), userId, name, initials }));
         setEditingName(false);
       } else {

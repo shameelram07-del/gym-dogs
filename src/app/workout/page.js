@@ -1,9 +1,9 @@
 'use client';
 import { todayISO, toLocalISO, onDayChange } from '@/lib/day';
 
-import { useState, useEffect, useRef, Fragment } from 'react';
+import { useState, useEffect, useRef, useCallback, Fragment } from 'react';
 import { useRouter } from 'next/navigation';
-import { useMsal } from '@/lib/me';
+import { useMsal, useUserId } from '@/lib/me';
 import BottomNav from '@/components/BottomNav';
 import Reveal from '@/components/Reveal';
 import { randomQuote } from '@/lib/quotes';
@@ -30,18 +30,6 @@ const PROFILES_KEY = process.env.NEXT_PUBLIC_PROFILES_API_KEY;
 
 const CARD_R = 26;
 
-// Localhost-only preview data so the screen can be reviewed without sign-in.
-// On the live site this never triggers (hostname is not "localhost").
-const IS_LOCAL = typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
-const DEMO_PLAN = {
-  id: 'demo', name: 'Chest & Shoulders',
-  exercises: [
-    { name: 'Incline DB Press', sets: 3, reps: '8-10', cue: 'Keep elbows around 45 degrees and control the descent.' },
-    { name: 'Cable Lateral Raise', sets: 3, reps: '15', cue: 'Lead with the elbows and pause at the top.' },
-    { name: 'Machine Chest Press', sets: 3, reps: '12' },
-  ],
-};
-
 /**
  * Has this set actually been done?
  *
@@ -53,6 +41,7 @@ const DEMO_PLAN = {
  *
  * Volume is immune — kg × 0 reps is 0 — which is why only the count was wrong.
  */
+const isGuid = (s) => !!s && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(s).trim());
 const isLogged = (s) => !!((s.reps && String(s.reps).trim()) || s.done);
 
 // Count-up number for the celebration screen — mockup port.
@@ -87,18 +76,12 @@ function DurationTimer() {
   return <span>{m}:{s}</span>;
 }
 
+// Give it key={trigger}: each finished set then starts a fresh 90 seconds.
 function RestTimer({ onDone, trigger }) {
   const [seconds, setSeconds] = useState(90);
-  const [running, setRunning] = useState(false);
+  const [running, setRunning] = useState(!!trigger);
   const onDoneRef = useRef(onDone);
   useEffect(() => { onDoneRef.current = onDone; }, [onDone]);
-
-  // Auto-start (or restart) the timer whenever a set is marked done.
-  useEffect(() => {
-    if (!trigger) return;
-    setSeconds(90);
-    setRunning(true);
-  }, [trigger]);
 
   // One tick per second while running. Re-runs on every change to `seconds`
   // or `running`, so play / reset / a new set always restart the countdown
@@ -150,9 +133,12 @@ function RestTimer({ onDone, trigger }) {
 
 export default function WorkoutPage() {
   const router = useRouter();
-  const { accounts, inProgress } = useMsal();
-  const [userId, setUserId] = useState(null);
-  const [userName, setUserName] = useState('');
+  const { accounts } = useMsal();
+  const userId = useUserId();
+  const [userName, setUserName] = useState(() => {
+    const a = accounts[0];
+    return a?.name && a.name !== 'unknown' && !isGuid(a.name) ? a.name.split(' ')[0] : a?.username?.split('@')[0] || 'Athlete';
+  });
   const [activePlan, setActivePlan] = useState(null);
   const [exercises, setExercises] = useState([]); // live, editable session list (starts = published plan)
   const [picker, setPicker] = useState(null);     // null | { mode: 'add' } | { mode: 'swap', idx }
@@ -184,7 +170,7 @@ export default function WorkoutPage() {
   const exercisesRef = useRef([]);
   const activeCardRef = useRef(null);
   const saveTimer = useRef(null);
-  const [autoSaveStatus, setAutoSaveStatus] = useState(''); // '' | 'saving' | 'saved' | 'unsaved'
+  const [lastSave, setLastSave] = useState(null); // { logs, exercises, ok }: what the last autosave sent, and if it landed
   const [restTrigger, setRestTrigger] = useState(0); // bump to auto-start rest timer
   const [toast, setToast] = useState('');
   const toastRef = useRef(null);
@@ -210,26 +196,10 @@ export default function WorkoutPage() {
     toastRef.current = setTimeout(() => setToast(''), 2400);
   };
 
-  useEffect(() => {
-    if (inProgress !== 'none') return;
-    if (accounts.length === 0) {
-      if (IS_LOCAL) { setUserId('demo'); setUserName('Shameel'); return; }
-      router.push('/dashboard');
-      return;
-    }
-    const user = accounts[0];
-    setUserId(user.localAccountId);
-    const isGuid = (s) => !!s && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(s.trim());
-    const name = user.name && user.name !== 'unknown' && !isGuid(user.name)
-      ? user.name.split(' ')[0]
-      : user.username?.split('@')[0] || 'Athlete';
-    setUserName(name);
-  }, [accounts, inProgress, router]);
-
   // Past training for Gym Daddy's readiness score. Optional: without it the
   // card still comments on the session, it just has no score.
   useEffect(() => {
-    if (!userId || userId === 'demo') return;
+    if (!userId) return;
     (async () => {
       try {
         const res = await fetch(`${API_URL}?userId=${userId}`, { headers: { 'x-functions-key': API_KEY } });
@@ -246,14 +216,13 @@ export default function WorkoutPage() {
   // Prefer the saved profile display name (e.g. "Gym Daddy") over the raw login
   // name, so coach notes use the nickname like the other screens.
   useEffect(() => {
-    if (!userId || userId === 'demo') return;
+    if (!userId) return;
     (async () => {
       try {
         const res = await fetch(`${PROFILES_URL}?userId=${userId}`, { headers: { 'x-functions-key': PROFILES_KEY || '' } });
         if (res.ok) {
           const data = await res.json();
           const p = Array.isArray(data) ? data.find(x => x.userId === userId) : data;
-          const isGuid = (s) => !!s && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(s).trim());
           if (p && p.name && !isGuid(p.name)) setUserName(p.name);
           if (p) setBodyData({ weighIns: Array.isArray(p.weighIns) ? p.weighIns : [], goalWeight: p.goalWeight || null });
         }
@@ -265,19 +234,6 @@ export default function WorkoutPage() {
 
   useEffect(() => {
     if (!userId) return;
-    if (userId === 'demo') {
-      setActivePlan(DEMO_PLAN);
-      setExercises(DEMO_PLAN.exercises);
-      const emptyLogs = {};
-      DEMO_PLAN.exercises.forEach((ex, idx) => {
-        emptyLogs[idx] = Array(ex.sets).fill(null).map(() => ({ kg: '', reps: '', done: false }));
-      });
-      setLogs(emptyLogs);
-      startRef.current = Date.now();
-      setSessionDate(todayISO());
-      setPlanLoading(false);
-      return;
-    }
     (async () => {
       try {
         const res = await fetch(`${PLANS_API_URL}?userId=${userId}`, { headers: { 'x-functions-key': PLANS_API_KEY } });
@@ -346,7 +302,7 @@ export default function WorkoutPage() {
   // exercise swapped or added mid-session gets its history too.
   const exNamesKey = exercises.map(e => e?.name).filter(Boolean).join('\n');
   useEffect(() => {
-    if (!userId || !activePlan || userId === 'demo') return;
+    if (!userId || !activePlan) return;
     const names = [...new Set(exNamesKey.split('\n').filter(Boolean))].filter(n => !fetchedLastRef.current.has(n));
     if (!names.length) return;
     names.forEach(n => fetchedLastRef.current.add(n));
@@ -391,7 +347,7 @@ export default function WorkoutPage() {
   // Auto-save the live session on every change so navigating away, refreshing,
   // or the app closing never loses logged progress. Cleared once Finish saves.
   useEffect(() => {
-    if (!activePlan || userId === 'demo' || planLoading || showComplete) return;
+    if (!activePlan || planLoading || showComplete) return;
     try {
       localStorage.setItem('gd-workout-progress', JSON.stringify({
         planId: activePlan.id, planName: activePlan.name, date: SESSION_DAY, exercises, logs, activeExIdx, startedAt: startRef.current,
@@ -403,8 +359,8 @@ export default function WorkoutPage() {
   }, [logs, exercises, activeExIdx, activePlan, planLoading, showComplete, userId, SESSION_DAY]);
 
   // Push a single exercise's sets to the server (upsert — safe to call repeatedly).
-  const postLog = (idx, ex, rows) => {
-    if (!activePlan || userId === 'demo' || !ex?.name) return Promise.resolve();
+  const postLog = useCallback((idx, ex, rows) => {
+    if (!activePlan || !ex?.name) return Promise.resolve();
     return fetch(API_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-functions-key': API_KEY },
@@ -417,41 +373,47 @@ export default function WorkoutPage() {
         captureError(e, { screen: 'workout', action: 'autosave-set', endpoint: 'gymLogs', exIdx: idx });
         throw new Error('autosave failed');
       });
-  };
+  }, [activePlan, userId, SESSION_DAY]);
 
   // Live auto-save: ~1.2s after you stop changing anything, upsert every exercise
   // that has data to the server. No "Finish" needed to keep progress.
+  // A previous day's plan is never saved under a new day (a session started
+  // before midnight stays pinned to its own day).
+  const canAutoSave = !!activePlan && !planLoading && !showComplete && sessionStarted
+    && (!activePlan.date || activePlan.date === SESSION_DAY);
+  // Anything on screen that isn't what was last sent is still being saved.
+  const autoSaveStatus = !canAutoSave ? ''
+    : lastSave?.logs !== logs || lastSave.exercises !== exercises ? 'saving'
+    : lastSave.ok ? 'saved' : 'unsaved';
   useEffect(() => {
-    if (!activePlan || userId === 'demo' || planLoading || showComplete) return;
-    if (activePlan.date && activePlan.date !== SESSION_DAY) return; // don't save a previous day's plan under a new day (a session started before midnight stays pinned to its own day)
-    const hasData = exercises.some((_, i) => (logs[i] || []).some(isLogged));
-    if (!hasData) return;
-    setAutoSaveStatus('saving');
-    clearTimeout(saveTimer.current);
+    if (!canAutoSave) return;
+    let stale = false; // a newer change took over; its own save will report
     saveTimer.current = setTimeout(async () => {
+      let ok = true;
       try {
         await Promise.all(exercises.map((ex, idx) => {
           const rows = logs[idx] || [];
           return rows.some(isLogged) ? postLog(idx, ex, rows) : null;
         }).filter(Boolean));
-        setAutoSaveStatus('saved');
       } catch (e) {
         // Don't show "saved" over a write that never landed. Finish still
         // retries every exercise, so the session isn't lost.
         // Deliberately not captured here — postLog already reported the real
         // cause, and this would only add a second event saying "it failed".
-        setAutoSaveStatus('unsaved');
+        ok = false;
       }
+      if (!stale) setLastSave({ logs, exercises, ok });
     }, 1200);
-    return () => clearTimeout(saveTimer.current);
-  }, [logs, exercises, activePlan, planLoading, showComplete, userId, SESSION_DAY]);
+    return () => { stale = true; clearTimeout(saveTimer.current); };
+  }, [logs, exercises, canAutoSave, postLog]);
 
+  const hasExercises = exercises.length > 0;
   // Bring the expanded exercise into view when it changes (tap or auto-advance),
   // so "opening" an exercise happens where you can see it.
   useEffect(() => {
-    if (planLoading || !exercises.length) return;
+    if (planLoading || !hasExercises) return;
     activeCardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-  }, [activeExIdx, planLoading]);
+  }, [activeExIdx, planLoading, hasExercises]);
 
   const updateSet = (exIdx, setIdx, field, value) => {
     setLogs(prev => {
@@ -524,7 +486,7 @@ export default function WorkoutPage() {
   // reported twice); this just stops the rejection going unhandled and tells
   // the user, so "Saved" is not shown over a write that never landed.
   const clearFailed = () => {
-    setAutoSaveStatus('unsaved');
+    setLastSave((s) => (s ? { ...s, ok: false } : s));
     showToast('⚠ Could not save that change — check your connection');
   };
 
@@ -585,7 +547,6 @@ export default function WorkoutPage() {
 
   const handleSave = async () => {
     if (!userId || !activePlan) return;
-    if (userId === 'demo') { setSaved(true); setFinishQuote(randomQuote()); setTimeout(() => setSaved(false), 3000); return; }
     setSaving(true); setError(null);
     breadcrumb('finish workout', { exercises: exercises.length });
     try {
@@ -701,7 +662,7 @@ export default function WorkoutPage() {
   // Date-strict: a published plan stays active until replaced, so if it's from a
   // previous day, don't present it as today's workout — prompt for a fresh one.
   const isCoach = userId === COACH_ID;
-  if (userId !== 'demo' && activePlan.date !== SESSION_DAY) {
+  if (activePlan.date !== SESSION_DAY) {
     const whenStr = activePlan.date && !Number.isNaN(new Date(activePlan.date + 'T00:00:00').getTime())
       ? new Date(activePlan.date + 'T00:00:00').toLocaleDateString('en-NZ', { weekday: 'long', day: 'numeric', month: 'short' })
       : null;
@@ -989,7 +950,7 @@ export default function WorkoutPage() {
           <span style={{ color: 'var(--ember)', fontWeight: 700, letterSpacing: '0.08em', fontSize: 11, marginRight: 6 }}>GYM DADDY</span>{gdNow.headline}
         </p>
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1.3fr', gap: 12, alignItems: 'center' }}>
-          <RestTimer trigger={restTrigger} onDone={() => showToast('⏱ Rest over — go!')} />
+          <RestTimer key={restTrigger} trigger={restTrigger} onDone={() => showToast('⏱ Rest over — go!')} />
           <button onClick={handleSave} disabled={saving} className="gd-disp" style={{
             background: 'var(--grad)',
             border: 'none', borderRadius: 16, padding: '15px 0',

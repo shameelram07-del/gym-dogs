@@ -1,8 +1,8 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { useMsal } from '@/lib/me';
+import { useUserId } from '@/lib/me';
 import BottomNav from '@/components/BottomNav';
 import Reveal from '@/components/Reveal';
 import { eyebrow } from '@/lib/ui';
@@ -69,18 +69,11 @@ const chipQuiet = { ...chipBase, background: 'var(--soft)', color: 'var(--ink-2)
 
 export default function ExercisePage() {
   const router = useRouter();
-  const { accounts, inProgress } = useMsal();
-  const [userId, setUserId] = useState(null);
+  const userId = useUserId();
   const [selected, setSelected] = useState(exercises[0]);
   const [activeStep, setActiveStep] = useState(0);
   const [activeCue, setActiveCue] = useState(0);
   const [playing, setPlaying] = useState(true);
-
-  useEffect(() => {
-    if (inProgress !== 'none') return;
-    if (accounts.length === 0) { router.push('/dashboard'); return; }
-    setUserId(accounts[0].localAccountId);
-  }, [accounts, inProgress, router]);
 
   if (!userId) return null;
 

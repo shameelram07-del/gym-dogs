@@ -1,7 +1,7 @@
 'use client';
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { useMsal } from '@/lib/me';
+import { useUserId } from '@/lib/me';
 import QuoteCard from '@/components/QuoteCard';
 import Reveal from '@/components/Reveal';
 import { captureError } from '@/lib/monitoring';
@@ -63,8 +63,7 @@ const STEPS = [
 
 export default function OnboardingPage() {
   const router = useRouter();
-  const { accounts, inProgress } = useMsal();
-  const [userId, setUserId] = useState(null);
+  const userId = useUserId();
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState(false);
   const [currentStep, setCurrentStep] = useState(0);
@@ -77,12 +76,6 @@ export default function OnboardingPage() {
   // purpose — and it was the thing that made a failed GET destructive.
   // Wait for MSAL to settle, then require a signed-in account. Without one
   // the answers have nowhere to be saved, so don't let anyone fill them in.
-  useEffect(() => {
-    if (inProgress !== 'none') return;
-    if (!accounts || accounts.length === 0) { router.replace('/dashboard'); return; }
-    setUserId(accounts[0].localAccountId);
-  }, [accounts, inProgress, router]);
-
   /** Returns true only when the profile write was confirmed. */
   async function saveOnboarding() {
     if (!userId) {

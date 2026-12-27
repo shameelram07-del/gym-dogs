@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
-import { useMsal } from '@/lib/me';
+import { useMsal, useUserId } from '@/lib/me';
 import BottomNav from '@/components/BottomNav';
 import Reveal from '@/components/Reveal';
 import Avatar from '@/components/coach/Avatar';
@@ -62,20 +62,17 @@ function Panel({ show, children }) {
 
 export default function CoachDashboard() {
   const router = useRouter();
-  const { accounts, inProgress } = useMsal();
-  const [userId, setUserId] = useState(null);
+  const { accounts } = useMsal();
+  const coach = isCoach(accounts[0]);
+  const me = useUserId();
+  // Client-side guard only — the API must enforce coach access too. userId
+  // stays null for a non-coach, so nothing below renders or fetches.
+  const userId = coach ? me : null;
   const [view, setView] = useState('clients');
   const [clients, setClients] = useState([]);
   const [clientsLoading, setClientsLoading] = useState(true);
 
-  useEffect(() => {
-    if (inProgress !== 'none') return;
-    if (accounts.length === 0) { router.push('/dashboard'); return; }
-    // Client-side guard only — the API must enforce coach access too. userId
-    // stays null for a non-coach, so nothing below renders or fetches.
-    if (!isCoach(accounts[0])) { router.replace('/dashboard'); return; }
-    setUserId(accounts[0].localAccountId);
-  }, [accounts, inProgress, router]);
+  useEffect(() => { if (!coach) router.replace('/dashboard'); }, [coach, router]);
 
   // Every signed-up user with live stats. Fetched here rather than inside
   // ClientList because the publish step needs the same list for "Goes out to".

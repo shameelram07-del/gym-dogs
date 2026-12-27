@@ -1,6 +1,9 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+
+const REDUCED = '(prefers-reduced-motion: reduce)';
+const watchReduced = (cb) => { const m = window.matchMedia(REDUCED); m.addEventListener('change', cb); return () => m.removeEventListener('change', cb); };
 
 // Apple-style reveal: children fade in and rise as they enter the viewport.
 // Usage: <Reveal delay={80}> ... </Reveal>  (delay in ms, staggers siblings)
@@ -11,30 +14,27 @@ import { useEffect, useRef, useState } from 'react';
 // layout. Optional — every existing caller is unaffected.
 export default function Reveal({ children, delay = 0, y = 20, style }) {
   const ref = useRef(null);
-  const [on, setOn] = useState(false);
+  const [seen, setSeen] = useState(false);
+  // Accessibility: skip the animation entirely if the user prefers reduced motion.
+  const reduced = useSyncExternalStore(watchReduced, () => window.matchMedia(REDUCED).matches, () => false);
+  const on = seen || reduced;
 
   useEffect(() => {
-    // Accessibility: skip the animation entirely if the user prefers reduced motion.
-    if (typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      setOn(true);
-      return;
-    }
     const el = ref.current;
     if (!el) return;
     // An element inside a `display: none` subtree has no layout box, so it can
     // never intersect anything. Coach HQ keeps all three tab panels mounted and
     // hides the inactive ones — which is what stops a half-built session being
     // destroyed by a tab switch — so a Reveal in a hidden panel would otherwise
-    // be relying on the observer firing later to escape opacity 0. Show it now
-    // instead: there is nothing to animate into view while it is hidden, and
+    // be relying on the observer firing again to escape opacity 0. Its first
+    // report always arrives, so show it then: there is nothing to animate into view while it is hidden, and
     // "invisible content on a tab you just opened" is not a risk worth running.
     // getClientRects() is empty ONLY for a hidden subtree — content merely
     // scrolled below the fold is still laid out and keeps its rects.
-    if (el.getClientRects().length === 0) { setOn(true); return; }
     const io = new IntersectionObserver(
       ([entry]) => {
-        if (entry.isIntersecting) {
-          setOn(true);
+        if (entry.isIntersecting || el.getClientRects().length === 0) {
+          setSeen(true);
           io.disconnect();
         }
       },

@@ -1,21 +1,16 @@
 'use client';
 
-import { useState, useEffect } from 'react';
-import { getTheme, setTheme as saveTheme, watchTheme } from '@/lib/theme';
+import { useSyncExternalStore } from 'react';
+import { getTheme, setTheme, watchTheme } from '@/lib/theme';
 
 export default function ThemeToggle({ size = 38 }) {
   // Starts as dark to match the default, then reads what is actually applied.
   // It never re-applies on mount: that is what used to flip the theme, because
   // this component defaulted to light while the page defaulted to dark.
-  const [theme, setTheme] = useState('dark');
-
-  useEffect(() => {
-    setTheme(getTheme());
-    return watchTheme(setTheme);
-  }, []);
+  const theme = useSyncExternalStore(watchTheme, getTheme, () => 'dark');
 
   function toggle() {
-    setTheme(saveTheme(theme === 'dark' ? 'light' : 'dark'));
+    setTheme(theme === 'dark' ? 'light' : 'dark');
   }
 
   const isDark = theme === 'dark';
