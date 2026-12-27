@@ -145,6 +145,31 @@ export function weekDays(today = new Date()) {
   });
 }
 
+/**
+ * Catch up a missed day: publish that day's session (e.g. Thursday's Upper)
+ * for TODAY, so it can be done on a rest day. The id is makeup-<missed date>,
+ * not week-..., so isStaleWeekPublish leaves it alone, and Plan uses the id
+ * to mark the missed day done. Returns the plan.
+ */
+export async function publishMakeUp(userId, fromIso) {
+  const p = planForDate(fromIso);
+  if (p.rest) throw new Error('That day is a rest day in the plan');
+  const today = todayISO();
+  const label = new Date(fromIso + 'T12:00:00').toLocaleDateString('en-NZ', { weekday: 'long', day: 'numeric', month: 'short' });
+  const plan = {
+    id: makeUpId(fromIso), name: `${p.name} Day`, tag: 'STRENGTH', focus: p.focus, date: today, makeUpFor: fromIso,
+    notes: `Catching up ${label}'s session from your 5-day plan.`,
+    exercises: p.exercises, isActive: true, assignedTo: [], coachId: userId, createdAt: new Date().toISOString(),
+  };
+  const res = await fetch(`${API}/workoutPlans`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json', 'x-functions-key': PLANS_KEY || '' },
+    body: JSON.stringify(plan),
+  });
+  if (!res.ok) throw new Error(`Could not start that session (${res.status})`);
+  return plan;
+}
+export const makeUpId = (iso) => `makeup-${iso}`;
+
 /** Publish today's planned session so Train picks it up. Returns the plan. */
 export async function publishToday(userId) {
   const p = planForDate(todayISO());

@@ -17,7 +17,9 @@ function parseSets(log) {
 const isLogged = (s) => !!((s.reps && String(s.reps).trim()) || s.done);
 const setText = (s) => (Number(s.kg) > 0 ? `${s.kg} kg × ${s.reps || '–'}` : `${s.reps || '–'} reps`);
 
-export default function DaySheet({ day, logs, isToday, onClose, onStart, starting }) {
+// onMakeUp: set by Plan for a missed earlier day this week; shows a button to do
+// that day's session today instead.
+export default function DaySheet({ day, logs, isToday, onClose, onStart, onMakeUp, starting, error }) {
   const [open, setOpen] = useState(null);
   const done = logs
     .slice().sort((a, b) => (Number(a.exIdx) || 0) - (Number(b.exIdx) || 0))
@@ -91,6 +93,20 @@ export default function DaySheet({ day, logs, isToday, onClose, onStart, startin
             {starting ? 'Starting…' : done.length ? 'Open today\u2019s session' : 'Start gym session'}
           </button>
         )}
+        {!isToday && onMakeUp && (
+          <>
+            <p style={{ margin: '0 0 10px', fontSize: 13, color: 'var(--ink-2)', lineHeight: 1.5 }}>
+              Missed it? Do this session today instead. It will count as {day.day}&rsquo;s workout.
+            </p>
+            <button onClick={onMakeUp} disabled={starting} className="gd-slant" style={{
+              minHeight: 58, fontSize: 16, fontWeight: 700, border: 'none', background: 'var(--grad)', color: 'var(--on-accent)',
+              letterSpacing: '0.04em', textTransform: 'uppercase', cursor: 'pointer', opacity: starting ? 0.7 : 1,
+            }}>
+              {starting ? 'Starting…' : 'Do this session today'}
+            </button>
+          </>
+        )}
+        {error && <p role="alert" style={{ margin: '10px 0 0', fontSize: 13, color: 'var(--red-ink)' }}>{error}</p>}
       </div>
     </div>
   );

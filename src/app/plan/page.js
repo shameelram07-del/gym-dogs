@@ -14,7 +14,7 @@ import { todayISO, onDayChange } from '@/lib/day';
 import { captureError } from '@/lib/monitoring';
 import { eyebrow, chip } from '@/lib/ui';
 import { pickPlan } from '@/lib/plan';
-import { weekDays, publishToday, isStaleWeekPublish } from '@/lib/weekPlan';
+import { weekDays, publishToday, publishMakeUp, makeUpId, isStaleWeekPublish } from '@/lib/weekPlan';
 import {
   isRunLog, runFromLog, parseRunTime, fmtTime, fmtPace, saveRun, skipRun, clearRun, setGymSkipped,
   runStateOn, gymSkippedOn, trainingLogs,
@@ -103,7 +103,8 @@ export default function PlanPage() {
   const runs = train.map(runFromLog).filter(Boolean);
   const runOn = (date) => runs.find((r) => r.date === date) || null;
   const runSkipped = (date) => !!runStateOn(logs, date)?.skipped;
-  const gymOn = (date) => train.some((l) => l.date === date && !isRunLog(l));
+  // A missed day caught up later counts as done: its logs carry planId makeup-<that date>.
+  const gymOn = (date) => train.some((l) => !isRunLog(l) && (l.date === date || l.planId === makeUpId(date)));
   const gymSkipped = (date) => !gymOn(date) && gymSkippedOn(logs, date);
   const trainingDays = week.filter((d) => !d.rest);
   const doneDays = trainingDays.filter((d) => gymOn(d.date)).length;
@@ -128,6 +129,19 @@ export default function PlanPage() {
     } catch (e) {
       setStartError(e.message || 'Could not start today\u2019s session.');
       captureError(e, { screen: 'plan', action: 'publish-today' });
+    } finally { setStarting(false); }
+  }
+
+  async function startMakeUp(fromIso) {
+    setStartError('');
+    if (activePlan && activePlan.id === makeUpId(fromIso) && activePlan.date === day) { router.push('/workout'); return; }
+    setStarting(true);
+    try {
+      await publishMakeUp(userId, fromIso);
+      router.push('/workout');
+    } catch (e) {
+      setStartError(e.message || 'Could not start that session.');
+      captureError(e, { screen: 'plan', action: 'publish-makeup' });
     } finally { setStarting(false); }
   }
 
@@ -293,9 +307,10 @@ export default function PlanPage() {
         const d = week.find((x) => x.date === openDay);
         if (!d || d.rest) return null;
         return (
-          <DaySheet day={d} isToday={d.date === day} starting={starting}
-            logs={train.filter((l) => l.date === d.date && !isRunLog(l))}
-            onStart={startGym} onClose={() => setOpenDay(null)} />
+          <DaySheet day={d} isToday={d.date === day} starting={starting} error={startError}
+            logs={train.filter((l) => !isRunLog(l) && (l.date === d.date || l.planId === makeUpId(d.date)))}
+            onStart={startGym} onClose={() => setOpenDay(null)}
+            onMakeUp={d.date < day && !gymOn(d.date) ? () => startMakeUp(d.date) : null} />
         );
       })()}
       {sheet && <RunSheet userId={userId} date={day} existing={todayRun} skipped={todayRunSkipped} best3k={best3k} onClose={() => setSheet(false)} onSaved={() => { setSheet(false); load(); }} />}

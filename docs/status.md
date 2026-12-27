@@ -909,3 +909,9 @@ Still needed: frontend push (docs only, nothing user-facing)
 - Home: Gym Daddy card now sits right under today's session. While Home loads it shows
   "Reading your training…"; if the API doesn't answer, "Couldn't reach your data" + Try again.
 - Home fetches now give up after 20 s (AbortSignal.timeout), so a cold/stuck API can't leave dashes forever.
+
+## 2026-12-27 — Catch up a missed day
+- Plan day sheet: a missed earlier day this week (not done, in the past) shows "Do this session today".
+- It publishes that day's session dated today with id `makeup-<missed date>` (`publishMakeUp` in
+  weekPlan.js). Not `week-...`, so isStaleWeekPublish leaves it alone on a rest day.
+- Logs from it carry that planId, so Plan marks the missed day DONE and counts it in "days done".
