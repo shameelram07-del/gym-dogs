@@ -927,3 +927,12 @@ Still needed: frontend push (docs only, nothing user-facing)
 - Plan: MISSED status, "From Mon" on moved days, dropped note; make-up button only on a rest day now.
 - Home: today's session is the rolled one, with a Gym Daddy line "you missed X on Mon, so it's today".
 - publishToday(userId, session) and isStaleWeekPublish(plan, iso, expected) take the rolled day.
+
+## 2026-12-27 — Gym Daddy Day review on Home
+- `dayReview({ date, logs, nutritionLog, nutrition })` in lib/dayReview.js (pure): gym (sets, kg, best lift vs
+  last time), run (Mon–Fri only), food vs targets (profile.nutrition / nutritionLog), soreness, tomorrow's
+  rolled session, score /10 (training 5, run 2, food 3), `facts` for the AI and a fallback verdict.
+- components/DayReviewCard.js. Home shows today's review from 7 pm, and yesterday's before noon if it
+  wasn't seen that evening. "Got it" hides it (localStorage gd-review-dismissed-<date>).
+- One aiCoach call per day for the verdict line, cached in localStorage gd-review-ai-<date>; re-asked only
+  if the score changes. 429/failed → plain-words fallback. No backend change.

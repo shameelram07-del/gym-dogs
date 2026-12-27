@@ -11,6 +11,8 @@ import { trainingLogs, sorenessOn, saveSoreness, SORENESS } from '@/lib/runs';
 import { chip as chipStyle } from '@/lib/ui';
 import { readiness as readinessOf, goalCheck } from '@/lib/gymDaddy';
 import GymDaddyCard from '@/components/GymDaddyCard';
+import DayReviewCard from '@/components/DayReviewCard';
+import { dayReview } from '@/lib/dayReview';
 import { captureError, breadcrumb } from '@/lib/monitoring';
 import { pickPlan } from '@/lib/plan';
 import { planForDate, rolledWeek, publishToday, isStaleWeekPublish } from '@/lib/weekPlan';
@@ -242,6 +244,8 @@ export default function DashboardPage() {
   const [askedWhy, setAskedWhy]     = useState(false);
   const [readiness, setReadiness]   = useState(null);
   const [weekLogs, setWeekLogs]     = useState(null); // every gymLogs entry (skips too), for the rolled week
+  const [reviewAi, setReviewAi]     = useState({}); // AI verdict per reviewed date: { [date]: { score, text } }
+  const [reviewHidden, setReviewHidden] = useState('');
   const [gdBase, setGdBase]         = useState(null); // Gym Daddy inputs: { logs, weighIns, goalWeight }
   const [sore, setSore]             = useState(null); // this morning's check-in: 'none' | 'bit' | 'very' | null
   const [soreError, setSoreError]   = useState('');
@@ -380,7 +384,7 @@ export default function DashboardPage() {
         const soreToday = sorenessOn(Array.isArray(logs) ? logs : [], todayISO());
         setSore(soreToday);
         setReadiness(readinessOf(allLogs, todayISO(), { soreness: soreToday }).score);
-        setGdBase({ logs: allLogs, weighIns: profile.weighIns || [], goalWeight: profile.goalWeight });
+        setGdBase({ logs: allLogs, weighIns: profile.weighIns || [], goalWeight: profile.goalWeight, nutritionLog: profile.nutritionLog || [], nutrition: profile.nutrition || null });
         if (profile.name && profile.name.length < 50 && !looksLikeGuid(profile.name)) {
           setUserName(titleCase(profile.name));
         }
@@ -460,6 +464,63 @@ export default function DashboardPage() {
     if (coachLoading) return;
     setAskedWhy(true);
     askCoach(`Explain in 2 short sentences the reasoning behind today's training recommendation for someone with a ${weekStats.streak || 0}-day streak, ${weekStats.sessions || 0} sessions this week and readiness score ${readiness || 'unknown'}.`);
+  }
+
+  // ── Day review: today's from 7 pm; yesterday's before noon if it wasn't seen. ──
+  // Above the `mounted` early return on purpose: hooks must run on every render.
+  const rvNow = new Date();
+  const hourNow = rvNow.getHours();
+  const rvToday = toLocalISO(rvNow);
+  const yesterdayStr = toLocalISO(new Date(rvNow.getFullYear(), rvNow.getMonth(), rvNow.getDate() - 1));
+  const lsGet = (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+  const reviewDate = !mounted || !gdBase || !weekLogs ? null
+    : hourNow >= 19 ? rvToday
+    : hourNow < 12 && !lsGet(`gd-review-seen-${yesterdayStr}`) ? yesterdayStr : null;
+  const review = reviewDate && reviewHidden !== reviewDate && lsGet(`gd-review-dismissed-${reviewDate}`) !== '1'
+    ? dayReview({ date: reviewDate, logs: weekLogs, nutritionLog: gdBase.nutritionLog, nutrition: gdBase.nutrition })
+    : null;
+  // One AI line per day, cached on the phone; asked again only if the score changes.
+  const cachedVerdict = (() => {
+    if (!review) return null;
+    const mem = reviewAi[review.date];
+    if (mem && mem.score === review.score) return mem.text;
+    try { const c = JSON.parse(lsGet(`gd-review-ai-${review.date}`) || 'null'); return c && c.score === review.score ? c.text : null; } catch (e) { return null; }
+  })();
+  const reviewKey = review ? `${review.date}:${review.score}` : '';
+  useEffect(() => {
+    if (!review) return;
+    // Seen tonight, so it won't come back tomorrow morning.
+    if (review.date === rvToday) { try { localStorage.setItem(`gd-review-seen-${rvToday}`, '1'); } catch (e) {} }
+    if (cachedVerdict || !userId) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const prompt = `You are Gym Daddy, a straight-talking but warm gym coach. In at most 2 short sentences (35 words max), review Shameel's day and name the one thing to do tomorrow. Facts: ${review.facts} Context: he has L4/L5 disc problems, so never suggest deadlifts or loaded spinal bending or twisting.`;
+        const res = await fetch(`${API}/aiCoach`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'x-functions-key': process.env.NEXT_PUBLIC_AI_COACH_KEY || '' },
+          body: JSON.stringify({ message: prompt, prompt, userId }),
+        });
+        if (!res.ok) {
+          if (res.status !== 429) captureError(new Error(`aiCoach failed (${res.status})`), { screen: 'dashboard', action: 'day-review', endpoint: 'aiCoach', status: res.status });
+          return;
+        }
+        const data = await res.json();
+        const text = data.reply || data.message || (typeof data === 'string' ? data : null);
+        if (!text || cancelled) return;
+        const entry = { score: review.score, text: String(text).trim() };
+        try { localStorage.setItem(`gd-review-ai-${review.date}`, JSON.stringify(entry)); } catch (e) {}
+        setReviewAi((m) => ({ ...m, [review.date]: entry }));
+      } catch (e) {
+        captureError(e, { screen: 'dashboard', action: 'day-review', endpoint: 'aiCoach' });
+      }
+    })();
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [reviewKey, cachedVerdict, userId]);
+  function dismissReview() {
+    try { localStorage.setItem(`gd-review-dismissed-${review.date}`, '1'); localStorage.setItem(`gd-review-seen-${review.date}`, '1'); } catch (e) {}
+    setReviewHidden(review.date);
   }
 
   if (!mounted) {
@@ -663,6 +724,11 @@ export default function DashboardPage() {
         </div>
         </Reveal>
 
+        {/* ── GYM DADDY: day review (evening, or yesterday's next morning) ── */}
+        {review && (
+          <DayReviewCard review={review} isToday={review.date === todayStr}
+            verdict={cachedVerdict || review.verdict} onDismiss={dismissReview} style={{ marginBottom: 14 }} />
+        )}
         {/* ── GYM DADDY: readiness + goals, right under today's session so it is
             seen without scrolling. Shows a holding card while Home loads and a
             retry if the API didn't answer, instead of silently vanishing. ── */}
