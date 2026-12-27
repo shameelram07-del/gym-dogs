@@ -536,7 +536,10 @@ export default function DashboardPage() {
   // for the whole component, including inside loadDashboardData.
   const todayStr = toLocalISO(today);
   // Today's session after missed days have moved along (static plan until logs load).
-  const todayRolled = weekLogs ? rolledWeek(weekLogs, todayStr).find((d) => d.date === todayStr) : planForDate(todayStr);
+  const rolled = weekLogs ? rolledWeek(weekLogs, todayStr) : [];
+  const todayRolled = rolled.find((d) => d.date === todayStr) || planForDate(todayStr);
+  // Only say "you missed it" when that day really was missed, not just pushed back.
+  const reallyMissed = rolled.some((d) => d.day === todayRolled?.movedFrom && d.status === 'missed');
   const planIsToday = planDate === todayStr && !isStaleWeekPublish(todayPlan, todayStr, todayRolled);
   const publishedToday = planIsToday ? todayPlan : null;
   // Gym Daddy, worked out on every render so a check-in tap updates it at once.
@@ -669,7 +672,10 @@ export default function DashboardPage() {
             )}
             {sessionName && todayRolled?.movedFrom && todayRolled.status === 'today' && (
               <p style={{ margin: '10px 0 0', fontSize: 14, lineHeight: 1.5, color: 'var(--on-dark-2)' }}>
-                Gym Daddy: you missed {todayRolled.name} on {todayRolled.movedFrom}, so it&rsquo;s today. The rest of the week slides along a day.
+                Gym Daddy: {reallyMissed
+                  ? <>you missed {todayRolled.name} on {todayRolled.movedFrom}, so it&rsquo;s today.</>
+                  : <>{todayRolled.name} moved here from {todayRolled.movedFrom}.</>}
+                {todayRolled.day === 'Sat' ? ' Finish it and the week is complete.' : ' The rest of the week slides along a day.'}
               </p>
             )}
           </div>

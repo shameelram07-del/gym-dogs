@@ -14,7 +14,7 @@ import { todayISO, onDayChange } from '@/lib/day';
 import { captureError } from '@/lib/monitoring';
 import { eyebrow, chip } from '@/lib/ui';
 import { pickPlan } from '@/lib/plan';
-import { rolledWeek, publishToday, publishMakeUp, makeUpId, isStaleWeekPublish } from '@/lib/weekPlan';
+import { rolledWeek, planForDate, publishToday, publishMakeUp, makeUpId, isStaleWeekPublish } from '@/lib/weekPlan';
 import {
   isRunLog, runFromLog, parseRunTime, fmtTime, fmtPace, saveRun, skipRun, clearRun, setGymSkipped,
   runStateOn, gymSkippedOn, trainingLogs,
@@ -107,7 +107,7 @@ export default function PlanPage() {
   const gymOn = (date) => train.some((l) => l.date === date && !isRunLog(l));
   const gymSkipped = (date) => !gymOn(date) && gymSkippedOn(logs, date);
   // Five sessions a week, wherever they land (a Saturday catch-up counts).
-  const doneDays = Math.min(5, week.filter((d) => d.status === 'done').length);
+  const doneDays = Math.min(5, week.sessionsDone);
   const weekKm = week.reduce((a, d) => a + (runOn(d.date)?.km || 0), 0);
   const today = week.find((d) => d.date === day) || week[0];
   const todayRun = runOn(day);
@@ -196,7 +196,7 @@ export default function PlanPage() {
             <>
               {today.movedFrom && (
                 <p style={{ margin: 0, fontSize: 14, lineHeight: 1.5, color: 'var(--ink-2)' }}>
-                  {today.name} moved here from {today.movedFrom}, so the rest of the week slides along a day.
+                  {today.name} moved here from {today.movedFrom}{today.day === 'Sat' ? '.' : ', so the rest of the week slides along a day.'}
                 </p>
               )}
               <button onClick={() => setSheet(true)} style={{ ...row, width: '100%', border: 'none', color: 'var(--ink)', textAlign: 'left', cursor: 'pointer', minHeight: 64 }}>
@@ -248,7 +248,7 @@ export default function PlanPage() {
           {week.map((d, i) => {
             const r = runOn(d.date); const g = gymOn(d.date); const isToday = d.date === day;
             const rs = !r && runSkipped(d.date); const gs = gymSkipped(d.date);
-            const status = d.rest ? 'REST' : g ? 'DONE' : gs ? 'SKIPPED' : isToday ? 'TODAY' : d.status === 'missed' ? 'MISSED' : '';
+            const status = d.rest ? 'REST' : g ? 'DONE' : gs ? 'SKIPPED' : isToday ? 'TODAY' : d.caughtUp ? 'CAUGHT UP' : d.status === 'missed' ? 'MISSED' : '';
             const detail = d.rest ? '' : [
               r && `Run ${r.km} km${r.secs ? ` · ${fmtTime(r.secs)}` : ''}`, rs && 'Run skipped',
               d.movedFrom && `From ${d.movedFrom}`, g && 'Gym done', gs && 'Gym skipped', !r && !rs && !g && !gs && !d.movedFrom && d.focus,
@@ -320,7 +320,7 @@ export default function PlanPage() {
           <DaySheet day={d} isToday={d.date === day} starting={starting} error={startError}
             logs={train.filter((l) => l.date === d.date && !isRunLog(l))}
             onStart={startGym} onClose={() => setOpenDay(null)}
-            onMakeUp={d.status === 'missed' && today.rest ? () => startMakeUp(d.date) : null} />
+            onMakeUp={d.status === 'missed' && !d.caughtUp && planForDate(day).rest && today.status !== 'today' ? () => startMakeUp(d.date) : null} />
         );
       })()}
       {sheet && <RunSheet userId={userId} date={day} existing={todayRun} skipped={todayRunSkipped} best3k={best3k} onClose={() => setSheet(false)} onSaved={() => { setSheet(false); load(); }} />}

@@ -200,6 +200,7 @@ export function rolledWeek(logs, today = todayISO(), base = weekDays(new Date(to
   const droppedFrom = new Set();
   const out = [];
   let budgeted = false;
+  let sessionsDone = 0;
   const on = (d, s, status) => (s
     ? { ...s, date: d.date, day: d.day, dayNum: d.dayNum, rest: false, status, movedFrom: s.from !== d.date ? s.fromDay : null }
     : { ...d, rest: true, status: 'rest' });
@@ -217,7 +218,16 @@ export function rolledWeek(logs, today = todayISO(), base = weekDays(new Date(to
   for (const d of base) {
     if (!d.rest && !droppedFrom.has(d.date)) queue.push(owe(d));
     const dayLogs = gym.filter((l) => l.date === d.date);
-    if (dayLogs.length) { out.push(on(d, takeDone(dayLogs) || owe(d), 'done')); continue; }
+    if (dayLogs.length) {
+      out.push(on(d, takeDone(dayLogs) || owe(d), 'done'));
+      sessionsDone++;
+      // A second make-up on the same day settles its own session too.
+      for (const id of new Set(dayLogs.map((l) => String(l.planId || '')))) {
+        const qi = id.startsWith('makeup-') ? queue.findIndex((s) => s.from === id.slice(7)) : -1;
+        if (qi >= 0) { queue.splice(qi, 1); sessionsDone++; }
+      }
+      continue;
+    }
     if (d.date <= today && !d.rest && gymSkippedOn(all, d.date)) {
       const s = queue.shift();
       out.push(s ? on(d, s, 'skipped') : on(d, null)); continue;
@@ -244,6 +254,9 @@ export function rolledWeek(logs, today = todayISO(), base = weekDays(new Date(to
     const s = trains ? queue.shift() : null;
     out.push(s ? on(d, s, d.date === today ? 'today' : 'planned') : on(d, null));
   }
+  // Missed days made up later with "Do this session today" are settled, not missed.
+  for (const x of out) if (x.status === 'missed' && gym.some((l) => l.planId === makeUpId(x.date))) x.caughtUp = true;
+  out.sessionsDone = sessionsDone;
   out.dropped = dropped;
   return out;
 }

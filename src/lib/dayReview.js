@@ -78,7 +78,7 @@ export function dayReview({ date, logs, nutritionLog = [], nutrition = null }) {
   // ── Tomorrow, with today's outcome already counted ──
   const tmr = addDays(date, 1);
   const next = new Date(tmr + 'T12:00:00').getDay() === 1 ? planForDate(tmr) : rolledDay(all, tmr, tmr);
-  const tomorrow = { day: WEEKDAY(tmr), rest: !!next.rest, name: next.name || null, movedFrom: next.movedFrom || null, run: next.run || null };
+  const tomorrow = { day: WEEKDAY(tmr), rest: !!next.rest, name: next.name || null, movedFrom: next.movedFrom || null, run: planForDate(tmr).rest ? null : next.run || null }; // no runs at weekends
 
   const sore = sorenessOn(all, date);
   const facts = [
@@ -97,13 +97,13 @@ export function dayReview({ date, logs, nutritionLog = [], nutrition = null }) {
 function fallbackVerdict({ gym, run, food, tomorrow }) {
   const bits = [];
   if (gym.status === 'done') bits.push(gym.best && gym.best.delta > 0 ? `${gym.name || 'Session'} done and ${gym.best.name} went up ${gym.best.delta} kg.` : `${gym.name || 'Session'} done.`);
-  else if (gym.status === 'missed') bits.push(`${gym.name || 'The session'} didn\u2019t happen, so it moves to tomorrow.`);
+  else if (gym.status === 'missed') bits.push(`${gym.name || 'The session'} didn\u2019t happen, ${tomorrow.name === gym.name ? 'so it moves to tomorrow' : 'and that\u2019s fine, go again next session'}.`);
   else if (gym.status === 'skipped') bits.push('Gym skipped. Fine, one day off.');
   else bits.push('Rest day. Recovery is part of the plan.');
   if (food && food.p < food.targetP * 0.9) bits.push(`Protein came up short at ${food.p} g.`);
   else if (food) bits.push('Food on target.');
   else bits.push('No food logged, so I can\u2019t judge the eating.');
-  if (run.status === 'none') bits.push('Get the run in tomorrow.');
+  if (run.status === 'none' && tomorrow.run) bits.push('Get the run in tomorrow.');
   if (!tomorrow.rest && tomorrow.name) bits.push(`Next up: ${tomorrow.name}.`);
   return bits.join(' ');
 }

@@ -936,3 +936,8 @@ Still needed: frontend push (docs only, nothing user-facing)
   wasn't seen that evening. "Got it" hides it (localStorage gd-review-dismissed-<date>).
 - One aiCoach call per day for the verdict line, cached in localStorage gd-review-ai-<date>; re-asked only
   if the score changes. 429/failed → plain-words fallback. No backend change.
+
+## 2026-12-27 — Rolling week and Day review: edge-case fixes
+- Home says "you missed X" only when that day was really missed; otherwise "X moved here from Tue".
+- Two make-ups on one Sunday now both count (`week.sessionsDone`); made-up days show CAUGHT UP, not MISSED.
+- Day review: a missed session "moves to tomorrow" only if it does; no run suggested for a weekend.
