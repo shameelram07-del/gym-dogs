@@ -13,7 +13,7 @@ import { readiness as readinessOf, goalCheck } from '@/lib/gymDaddy';
 import GymDaddyCard from '@/components/GymDaddyCard';
 import { captureError, breadcrumb } from '@/lib/monitoring';
 import { pickPlan } from '@/lib/plan';
-import { planForDate, publishToday, isStaleWeekPublish } from '@/lib/weekPlan';
+import { planForDate, rolledWeek, publishToday, isStaleWeekPublish } from '@/lib/weekPlan';
 
 const API = 'https://gymdogs-api-g9d0gve4angygdcj.newzealandnorth-01.azurewebsites.net/api';
 
@@ -241,6 +241,7 @@ export default function DashboardPage() {
   const [coachLoading, setCoachLoading] = useState(false);
   const [askedWhy, setAskedWhy]     = useState(false);
   const [readiness, setReadiness]   = useState(null);
+  const [weekLogs, setWeekLogs]     = useState(null); // every gymLogs entry (skips too), for the rolled week
   const [gdBase, setGdBase]         = useState(null); // Gym Daddy inputs: { logs, weighIns, goalWeight }
   const [sore, setSore]             = useState(null); // this morning's check-in: 'none' | 'bit' | 'very' | null
   const [soreError, setSoreError]   = useState('');
@@ -311,6 +312,7 @@ export default function DashboardPage() {
 
       const logs = await getJson(`${API}/gymLogs?userId=${uid}`, key, 'gymLogs');
       const allLogs = trainingLogs(logs); // skipped days are not training
+      setWeekLogs(Array.isArray(logs) ? logs : []);
 
       const now = new Date();
       // Week starts Monday
@@ -446,7 +448,7 @@ export default function DashboardPage() {
     if (!effPlan?.fromWeekPlan) { router.push('/workout'); return; }
     setStarting(true);
     try {
-      await publishToday(userId);
+      await publishToday(userId, todayRolled);
       router.push('/workout');
     } catch (e) {
       setStartError('Couldn\u2019t start today\u2019s session. Check your connection and try again.');
@@ -472,7 +474,9 @@ export default function DashboardPage() {
   // Named todayStr, not todayISO — that would shadow the imported todayISO()
   // for the whole component, including inside loadDashboardData.
   const todayStr = toLocalISO(today);
-  const planIsToday = planDate === todayStr && !isStaleWeekPublish(todayPlan, todayStr);
+  // Today's session after missed days have moved along (static plan until logs load).
+  const todayRolled = weekLogs ? rolledWeek(weekLogs, todayStr).find((d) => d.date === todayStr) : planForDate(todayStr);
+  const planIsToday = planDate === todayStr && !isStaleWeekPublish(todayPlan, todayStr, todayRolled);
   const publishedToday = planIsToday ? todayPlan : null;
   // Gym Daddy, worked out on every render so a check-in tap updates it at once.
   const gd = gdBase ? {
@@ -489,7 +493,7 @@ export default function DashboardPage() {
   }
   // Nothing published for today? Fall back to the 5-day plan's session, so a
   // weekday is never a blank "Rest day"; Start publishes it (Dec 2026).
-  const weekPlanned = publishedToday ? null : planForDate(todayStr);
+  const weekPlanned = publishedToday ? null : todayRolled;
   const effPlan       = publishedToday || (weekPlanned && !weekPlanned.rest
     ? { name: `${weekPlanned.name} Day`, focus: weekPlanned.focus, exercises: weekPlanned.exercises, fromWeekPlan: true }
     : null);                                                           // today's session (or none)
@@ -601,6 +605,11 @@ export default function DashboardPage() {
                 {sessionFocus && <span>{sessionFocus}</span>}
                 {effPlan?.exercises?.length ? <span style={{ color: 'var(--on-dark)', fontWeight: 600 }}>{sessionOpen ? 'Hide list' : 'See list'}</span> : null}
               </div>
+            )}
+            {sessionName && todayRolled?.movedFrom && todayRolled.status === 'today' && (
+              <p style={{ margin: '10px 0 0', fontSize: 14, lineHeight: 1.5, color: 'var(--on-dark-2)' }}>
+                Gym Daddy: you missed {todayRolled.name} on {todayRolled.movedFrom}, so it&rsquo;s today. The rest of the week slides along a day.
+              </p>
             )}
           </div>
 

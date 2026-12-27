@@ -8,6 +8,7 @@
 
 import { exerciseLibrary, muscleGroups } from '@/lib/exercises';
 import { todayISO } from '@/lib/day';
+import { trainingLogs, isRunLog, gymSkippedOn } from '@/lib/runs';
 
 const API = 'https://gymdogs-api-g9d0gve4angygdcj.newzealandnorth-01.azurewebsites.net/api';
 const PLANS_KEY = process.env.NEXT_PUBLIC_PLANS_API_KEY;
@@ -128,9 +129,9 @@ export function planForDate(iso) {
  * A session published earlier from the week plan that no longer matches the
  * day's plan (the day was swapped after Start was pressed). Treat it as stale.
  */
-export function isStaleWeekPublish(plan, iso) {
+export function isStaleWeekPublish(plan, iso, expected) {
   if (!plan || !String(plan.id || '').startsWith('week-')) return false;
-  const p = planForDate(iso);
+  const p = expected || planForDate(iso);
   return p.rest || plan.name !== `${p.name} Day`;
 }
 
@@ -170,9 +171,86 @@ export async function publishMakeUp(userId, fromIso) {
 }
 export const makeUpId = (iso) => `makeup-${iso}`;
 
+/**
+ * The week with missed days moved along (Dec 2026, Shameel's rule).
+ *
+ * Every Mon-Fri session is owed until it is done or skipped. Walking the week
+ * in order: a day with gym logs completes the session the logs name (planName,
+ * or planId makeup-<date>); a skipped day drops the session owed that day
+ * ("I'm not doing it"); a past day with neither is MISSED, and its session
+ * stays owed. Today and later days take the oldest owed session, so a missed
+ * Pull becomes tomorrow's session and everything after slides along a day.
+ * Saturday trains only to catch up something still owed; Sunday stays rest.
+ * When more is owed than days are left, Hams + Core is dropped first, then
+ * Upper, so Push, Pull and Legs are protected. Each week starts fresh on Monday.
+ *
+ * Pure: give it every gymLogs entry (runs and skips included) and today's date.
+ * Returns the 7 days, each with status done | skipped | missed | today |
+ * planned | rest, plus movedFrom ('Mon') when a session came from another day.
+ * The array also carries .dropped: names of sessions that no longer fit.
+ */
+const DROP_ORDER = [5, 4, 1, 2, 3]; // weekday of the session dropped first ... last
+export function rolledWeek(logs, today = todayISO(), base = weekDays(new Date(today + 'T12:00:00'))) {
+  const all = Array.isArray(logs) ? logs : [];
+  const gym = trainingLogs(all).filter((l) => !isRunLog(l));
+  const dow = (iso) => new Date(iso + 'T12:00:00').getDay();
+  const owe = (d) => ({ ...d, from: d.date, fromDay: d.day });
+  const queue = [];
+  const dropped = [];
+  const droppedFrom = new Set();
+  const out = [];
+  let budgeted = false;
+  const on = (d, s, status) => (s
+    ? { ...s, date: d.date, day: d.day, dayNum: d.dayNum, rest: false, status, movedFrom: s.from !== d.date ? s.fromDay : null }
+    : { ...d, rest: true, status: 'rest' });
+  // Which owed session a day's logs completed: the one they name, else the oldest.
+  const takeDone = (dayLogs) => {
+    let idx = -1;
+    for (const l of dayLogs) {
+      const id = String(l.planId || '');
+      idx = id.startsWith('makeup-') ? queue.findIndex((s) => s.from === id.slice(7)) : queue.findIndex((s) => `${s.name} Day` === l.planName);
+      if (idx >= 0) break;
+    }
+    return queue.splice(idx >= 0 ? idx : 0, 1)[0] || null;
+  };
+
+  for (const d of base) {
+    if (!d.rest && !droppedFrom.has(d.date)) queue.push(owe(d));
+    const dayLogs = gym.filter((l) => l.date === d.date);
+    if (dayLogs.length) { out.push(on(d, takeDone(dayLogs) || owe(d), 'done')); continue; }
+    if (d.date <= today && !d.rest && gymSkippedOn(all, d.date)) {
+      const s = queue.shift();
+      out.push(s ? on(d, s, 'skipped') : on(d, null)); continue;
+    }
+    if (d.date < today) {
+      // Show the day's own session as missed; it stays in the queue, still owed.
+      out.push(d.rest ? on(d, null) : on(d, owe(d), 'missed')); continue;
+    }
+    // From today on: if more is owed than there are days left, drop by priority.
+    if (!budgeted) {
+      budgeted = true;
+      const later = base.filter((x) => x.date > d.date && !x.rest);
+      const slots = base.filter((x) => x.date >= d.date && (!x.rest || dow(x.date) === 6)).length;
+      let excess = queue.length + later.length - slots;
+      for (const w of DROP_ORDER) {
+        if (excess <= 0) break;
+        const qi = queue.findIndex((s) => dow(s.from) === w);
+        if (qi >= 0) { dropped.push(queue.splice(qi, 1)[0].name); excess--; continue; }
+        const f = later.find((x) => dow(x.date) === w && !droppedFrom.has(x.date));
+        if (f) { droppedFrom.add(f.date); dropped.push(f.name); excess--; }
+      }
+    }
+    const trains = !d.rest || (dow(d.date) === 6 && queue.length > 0);
+    const s = trains ? queue.shift() : null;
+    out.push(s ? on(d, s, d.date === today ? 'today' : 'planned') : on(d, null));
+  }
+  out.dropped = dropped;
+  return out;
+}
+
 /** Publish today's planned session so Train picks it up. Returns the plan. */
-export async function publishToday(userId) {
-  const p = planForDate(todayISO());
+export async function publishToday(userId, session) {
+  const p = session || planForDate(todayISO());
   if (p.rest) throw new Error('Today is a rest day in the plan');
   const now = new Date();
   const plan = {

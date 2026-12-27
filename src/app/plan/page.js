@@ -14,7 +14,7 @@ import { todayISO, onDayChange } from '@/lib/day';
 import { captureError } from '@/lib/monitoring';
 import { eyebrow, chip } from '@/lib/ui';
 import { pickPlan } from '@/lib/plan';
-import { weekDays, publishToday, publishMakeUp, makeUpId, isStaleWeekPublish } from '@/lib/weekPlan';
+import { rolledWeek, publishToday, publishMakeUp, makeUpId, isStaleWeekPublish } from '@/lib/weekPlan';
 import {
   isRunLog, runFromLog, parseRunTime, fmtTime, fmtPace, saveRun, skipRun, clearRun, setGymSkipped,
   runStateOn, gymSkippedOn, trainingLogs,
@@ -97,24 +97,24 @@ export default function PlanPage() {
     );
   }
 
-  const week = weekDays();
+  // Missed days move along: see rolledWeek in lib/weekPlan.js.
+  const week = rolledWeek(logs, day);
   // `logs` holds everything saved, skips included; `train` is only real training.
   const train = trainingLogs(logs);
   const runs = train.map(runFromLog).filter(Boolean);
   const runOn = (date) => runs.find((r) => r.date === date) || null;
   const runSkipped = (date) => !!runStateOn(logs, date)?.skipped;
-  // A missed day caught up later counts as done: its logs carry planId makeup-<that date>.
-  const gymOn = (date) => train.some((l) => !isRunLog(l) && (l.date === date || l.planId === makeUpId(date)));
+  const gymOn = (date) => train.some((l) => l.date === date && !isRunLog(l));
   const gymSkipped = (date) => !gymOn(date) && gymSkippedOn(logs, date);
-  const trainingDays = week.filter((d) => !d.rest);
-  const doneDays = trainingDays.filter((d) => gymOn(d.date)).length;
+  // Five sessions a week, wherever they land (a Saturday catch-up counts).
+  const doneDays = Math.min(5, week.filter((d) => d.status === 'done').length);
   const weekKm = week.reduce((a, d) => a + (runOn(d.date)?.km || 0), 0);
   const today = week.find((d) => d.date === day) || week[0];
   const todayRun = runOn(day);
   const todayGym = gymOn(day);
   const todayRunSkipped = runSkipped(day);
   const todayGymSkipped = gymSkipped(day);
-  const published = activePlan && activePlan.date === day && !isStaleWeekPublish(activePlan, day);
+  const published = activePlan && activePlan.date === day && !isStaleWeekPublish(activePlan, day, today);
   const best3k = runs.filter((r) => r.km >= 3 && r.secs).reduce((b, r) => {
     const t = r.secs * (3 / r.km); return b === null || t < b ? t : b;
   }, null);
@@ -124,7 +124,7 @@ export default function PlanPage() {
     if (published) { router.push('/workout'); return; }
     setStarting(true);
     try {
-      await publishToday(userId);
+      await publishToday(userId, today);
       router.push('/workout');
     } catch (e) {
       setStartError(e.message || 'Could not start today\u2019s session.');
@@ -172,10 +172,10 @@ export default function PlanPage() {
             <span><b>{weekKm.toFixed(1)} km</b> <span style={{ color: 'var(--ink-2)' }}>run this week</span></span>
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, minmax(0, 1fr))', gap: 6 }}>
-            {trainingDays.map((d, i) => (
-              <div key={d.date} className={gymOn(d.date) ? 'gd-pour' : undefined} style={{
+            {[0, 1, 2, 3, 4].map((i) => (
+              <div key={i} className={i < doneDays ? 'gd-pour' : undefined} style={{
                 height: 6, borderRadius: 3, animationDelay: `${0.1 + i * 0.15}s`,
-                background: gymOn(d.date) ? 'var(--accent)' : d.date === day ? 'var(--ember)' : 'var(--soft)',
+                background: i < doneDays ? 'var(--accent)' : i === doneDays && !today.rest && !todayGym ? 'var(--ember)' : 'var(--soft)',
               }} />
             ))}
           </div>
@@ -194,6 +194,11 @@ export default function PlanPage() {
             <p style={{ margin: 0, fontSize: 15, lineHeight: 1.5, color: 'var(--ink-2)' }}>Rest day. A long walk if you feel like it. Recovery is part of the plan.</p>
           ) : (
             <>
+              {today.movedFrom && (
+                <p style={{ margin: 0, fontSize: 14, lineHeight: 1.5, color: 'var(--ink-2)' }}>
+                  {today.name} moved here from {today.movedFrom}, so the rest of the week slides along a day.
+                </p>
+              )}
               <button onClick={() => setSheet(true)} style={{ ...row, width: '100%', border: 'none', color: 'var(--ink)', textAlign: 'left', cursor: 'pointer', minHeight: 64 }}>
                 {todayRunSkipped ? <span style={skipBox}><Dash /></span> : <span style={tickBox(!!todayRun)}>{todayRun && <Tick />}</span>}
                 <span style={{ flex: 1, minWidth: 0 }}>
@@ -243,10 +248,10 @@ export default function PlanPage() {
           {week.map((d, i) => {
             const r = runOn(d.date); const g = gymOn(d.date); const isToday = d.date === day;
             const rs = !r && runSkipped(d.date); const gs = gymSkipped(d.date);
-            const status = d.rest ? 'REST' : g ? 'DONE' : gs ? 'SKIPPED' : isToday ? 'TODAY' : '';
+            const status = d.rest ? 'REST' : g ? 'DONE' : gs ? 'SKIPPED' : isToday ? 'TODAY' : d.status === 'missed' ? 'MISSED' : '';
             const detail = d.rest ? '' : [
               r && `Run ${r.km} km${r.secs ? ` · ${fmtTime(r.secs)}` : ''}`, rs && 'Run skipped',
-              g && 'Gym done', gs && 'Gym skipped', !r && !rs && !g && !gs && d.focus,
+              d.movedFrom && `From ${d.movedFrom}`, g && 'Gym done', gs && 'Gym skipped', !r && !rs && !g && !gs && !d.movedFrom && d.focus,
             ].filter(Boolean).join(' · ');
             return (
               <button key={d.date} className="gd-row" disabled={d.rest} onClick={() => setOpenDay(d.date)} aria-label={d.rest ? undefined : `${d.day} ${d.name}: see the session`} style={{
@@ -267,6 +272,11 @@ export default function PlanPage() {
           })}
         </div>
 
+        {week.dropped.length > 0 && (
+          <p style={{ margin: '-8px 0 0', fontSize: 13, lineHeight: 1.5, color: 'var(--ink-2)' }}>
+            No days left this week for {week.dropped.join(' and ')}. Next week starts fresh on Monday.
+          </p>
+        )}
         <button onClick={() => router.push('/history')} style={{ ...linkBtn, alignSelf: 'flex-start', marginTop: -8, padding: 0, color: 'var(--ink)' }}>
           All past workouts &rsaquo;
         </button>
@@ -308,9 +318,9 @@ export default function PlanPage() {
         if (!d || d.rest) return null;
         return (
           <DaySheet day={d} isToday={d.date === day} starting={starting} error={startError}
-            logs={train.filter((l) => !isRunLog(l) && (l.date === d.date || l.planId === makeUpId(d.date)))}
+            logs={train.filter((l) => l.date === d.date && !isRunLog(l))}
             onStart={startGym} onClose={() => setOpenDay(null)}
-            onMakeUp={d.date < day && !gymOn(d.date) ? () => startMakeUp(d.date) : null} />
+            onMakeUp={d.status === 'missed' && today.rest ? () => startMakeUp(d.date) : null} />
         );
       })()}
       {sheet && <RunSheet userId={userId} date={day} existing={todayRun} skipped={todayRunSkipped} best3k={best3k} onClose={() => setSheet(false)} onSaved={() => { setSheet(false); load(); }} />}

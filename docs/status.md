@@ -918,3 +918,12 @@ Still needed: frontend push (docs only, nothing user-facing)
 
 ## 2026-12-27 — Close-Grip Lat Pulldown added
 - BACK, Cable: V-handle, neutral grip. In the swap picker and Coach builder; plan unchanged.
+
+## 2026-12-27 — Missed days move along (rolling week)
+- `rolledWeek(logs, today)` in lib/weekPlan.js (pure). A Mon–Fri session is owed until done or skipped.
+  Missed → the next day does it and the week slides; Saturday catches up anything still owed; Sunday stays rest.
+  Too much owed → drop Hams + Core first, then Upper (Push/Pull/Legs protected). Fresh each Monday.
+  Skip = "not doing it": nothing moves.
+- Plan: MISSED status, "From Mon" on moved days, dropped note; make-up button only on a rest day now.
+- Home: today's session is the rolled one, with a Gym Daddy line "you missed X on Mon, so it's today".
+- publishToday(userId, session) and isStaleWeekPublish(plan, iso, expected) take the rolled day.
