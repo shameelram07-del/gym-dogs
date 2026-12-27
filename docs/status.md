@@ -915,3 +915,6 @@ Still needed: frontend push (docs only, nothing user-facing)
 - It publishes that day's session dated today with id `makeup-<missed date>` (`publishMakeUp` in
   weekPlan.js). Not `week-...`, so isStaleWeekPublish leaves it alone on a rest day.
 - Logs from it carry that planId, so Plan marks the missed day DONE and counts it in "days done".
+
+## 2026-12-27 — Close-Grip Lat Pulldown added
+- BACK, Cable: V-handle, neutral grip. In the swap picker and Coach builder; plan unchanged.
