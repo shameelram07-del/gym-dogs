@@ -16,13 +16,18 @@ export const isSkipLog = (log) => !!log && log.planId === SKIP_PLAN_ID;
 export const CHECKIN_PLAN_ID = 'checkin';
 const CHECKIN_EX_IDX = 902;
 export const SORENESS = [['none', 'None'], ['bit', 'A bit'], ['very', 'Very sore']];
+// Also stored as gym logs: someone's own week plan and the session they started
+// today (lib/myPlan.js). Neither is training, so trainingLogs drops them too.
+export const MYPLAN_PLAN_ID = 'myplan';
+export const SESSION_PLAN_ID = 'session';
+const isPlanningLog = (log) => !!log && (log.planId === MYPLAN_PLAN_ID || log.planId === SESSION_PLAN_ID);
 export const isCheckinLog = (log) => !!log && log.planId === CHECKIN_PLAN_ID;
 
 // A day's run or skip can be saved more than once (logged, then undone, then
 // skipped). Whether the server replaces or keeps old entries, the newest one
 // wins: each entry carries its own save time, `at`.
-const firstSet = (log) => { try { return JSON.parse(log.sets_data || '[]')[0] || {}; } catch (e) { return {}; } };
-const latestBy = (logs) => logs.reduce((best, l) => (!best || (firstSet(l).at || 0) >= (firstSet(best).at || 0) ? l : best), null);
+export const firstSet = (log) => { try { return JSON.parse(log.sets_data || '[]')[0] || {}; } catch (e) { return {}; } };
+export const latestBy = (logs) => logs.reduce((best, l) => (!best || (firstSet(l).at || 0) >= (firstSet(best).at || 0) ? l : best), null);
 
 /** The current run state for a date: { run } | { skipped: true } | null. */
 export function runStateOn(logs, date) {
@@ -61,7 +66,7 @@ export function trainingLogs(logs) {
     const s = l ? firstSet(l) : {};
     if (l && !s.skipped && parseFloat(s.km) > 0) keepRun.add(l);
   }
-  return list.filter((l) => !isSkipLog(l) && !isCheckinLog(l) && (!isRunLog(l) || keepRun.has(l)));
+  return list.filter((l) => !isSkipLog(l) && !isCheckinLog(l) && !isPlanningLog(l) && (!isRunLog(l) || keepRun.has(l)));
 }
 
 /**
@@ -98,7 +103,7 @@ export function runFromLog(log) {
   }
 }
 
-async function post(body) {
+export async function postLog(body) {
   const res = await fetch(API, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'x-functions-key': KEY || '' },
@@ -113,22 +118,22 @@ const runBody = (userId, date, set) => ({
 });
 
 /** Save one run. Throws with a reason if the server refuses. */
-export const saveRun = ({ userId, date, km, secs, feel }) => post(runBody(userId, date, { km, secs, feel, done: true }));
+export const saveRun = ({ userId, date, km, secs, feel }) => postLog(runBody(userId, date, { km, secs, feel, done: true }));
 
 /** Mark the day's run as skipped ("didn't go today"). */
-export const skipRun = ({ userId, date, reason }) => post(runBody(userId, date, { km: 0, skipped: true, reason: reason || null }));
+export const skipRun = ({ userId, date, reason }) => postLog(runBody(userId, date, { km: 0, skipped: true, reason: reason || null }));
 
 /** Undo a logged or skipped run: the day goes back to "not logged yet". */
-export const clearRun = ({ userId, date }) => post(runBody(userId, date, { km: 0, cleared: true }));
+export const clearRun = ({ userId, date }) => postLog(runBody(userId, date, { km: 0, cleared: true }));
 
 /** Skip, or un-skip, the day's gym session. */
-export const setGymSkipped = ({ userId, date, skipped }) => post({
+export const setGymSkipped = ({ userId, date, skipped }) => postLog({
   userId, planId: SKIP_PLAN_ID, planName: 'Skipped', date, exIdx: SKIP_EX_IDX, exName: 'Skipped gym',
   sets_data: JSON.stringify([{ skipped: !!skipped, at: Date.now() }]),
 });
 
 /** Save the morning soreness check-in. */
-export const saveSoreness = ({ userId, date, soreness }) => post({
+export const saveSoreness = ({ userId, date, soreness }) => postLog({
   userId, planId: CHECKIN_PLAN_ID, planName: 'Check-in', date, exIdx: CHECKIN_EX_IDX, exName: 'Morning check-in',
   sets_data: JSON.stringify([{ soreness, at: Date.now() }]),
 });

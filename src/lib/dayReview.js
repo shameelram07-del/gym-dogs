@@ -4,7 +4,7 @@
 // coach for one line of verdict from `facts`.
 
 import { trainingLogs, isRunLog, gymSkippedOn, runStateOn, sorenessOn } from '@/lib/runs';
-import { rolledWeek, planForDate } from '@/lib/weekPlan';
+import { rolledWeek, planBase } from '@/lib/weekPlan';
 import { summariseDay, DEFAULT_TARGETS } from '@/lib/nutrition';
 
 const parseSets = (l) => { try { return JSON.parse(l.sets_data || '[]') || []; } catch (e) { return []; } };
@@ -15,23 +15,24 @@ const addDays = (iso, n) => { const d = new Date(iso + 'T12:00:00'); d.setDate(d
 const WEEKDAY = (iso) => new Date(iso + 'T12:00:00').toLocaleDateString('en-NZ', { weekday: 'long' });
 
 /** The rolled week's entry for a date, as the plan saw it on `asOf`. */
-function rolledDay(logs, date, asOf) {
-  return rolledWeek(logs, asOf, undefined).find((d) => d.date === date) || planForDate(date);
+function rolledDay(userId, logs, date, asOf) {
+  return rolledWeek(logs, asOf, planBase(userId, logs, asOf)).find((d) => d.date === date) || { rest: true };
 }
 
 /**
  * @param {object}   a
+ * @param {string}   a.userId      whose plan to compare with
  * @param {string}   a.date        the day reviewed (YYYY-MM-DD)
  * @param {object[]} a.logs        every gymLogs entry (runs, skips, check-ins included)
  * @param {object[]} [a.nutritionLog] profile.nutritionLog rows { date, kcal, p }
  * @param {object}   [a.nutrition] profile.nutrition (today's items and targets)
  */
-export function dayReview({ date, logs, nutritionLog = [], nutrition = null }) {
+export function dayReview({ userId, date, logs, nutritionLog = [], nutrition = null }) {
   const all = Array.isArray(logs) ? logs : [];
   const gymLogs = trainingLogs(all).filter((l) => !isRunLog(l));
   const todays = gymLogs.filter((l) => l.date === date);
   // The day as the plan had it once the day was over: rest, or a session.
-  const planned = rolledDay(all, date, date);
+  const planned = rolledDay(userId, all, date, date);
   const rest = planned.rest && !todays.length;
 
   // ── Gym ──
@@ -56,9 +57,10 @@ export function dayReview({ date, logs, nutritionLog = [], nutrition = null }) {
   } else if (!rest && gymSkippedOn(all, date)) gym.status = 'skipped';
 
   // ── Run (planned on training days only) ──
+  const runPlanned = (iso) => !!planBase(userId, all, iso).find((d) => d.date === iso)?.run;
   const rs = runStateOn(all, date);
   const run = rs?.run ? { status: 'done', km: rs.run.km, secs: rs.run.secs || null }
-    : rs?.skipped ? { status: 'skipped' } : { status: planForDate(date).rest ? 'rest' : 'none' }; // runs are Mon-Fri only
+    : rs?.skipped ? { status: 'skipped' } : { status: runPlanned(date) ? 'none' : 'rest' }; // runs are Mon-Fri only
 
   // ── Food ──
   const t = (nutrition && nutrition.targets) || DEFAULT_TARGETS;
@@ -77,8 +79,8 @@ export function dayReview({ date, logs, nutritionLog = [], nutrition = null }) {
 
   // ── Tomorrow, with today's outcome already counted ──
   const tmr = addDays(date, 1);
-  const next = rolledDay(all, tmr, tmr);
-  const tomorrow = { day: WEEKDAY(tmr), rest: !!next.rest, name: next.name || null, movedFrom: next.movedFrom || null, run: planForDate(tmr).rest ? null : next.run || null }; // no runs at weekends
+  const next = rolledDay(userId, all, tmr, tmr);
+  const tomorrow = { day: WEEKDAY(tmr), rest: !!next.rest, name: next.name || null, movedFrom: next.movedFrom || null, run: runPlanned(tmr) ? next.run || null : null }; // no runs at weekends
 
   const sore = sorenessOn(all, date);
   const facts = [

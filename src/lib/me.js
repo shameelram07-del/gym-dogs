@@ -1,32 +1,27 @@
 'use client';
 
-// Single-user mode. Login was removed (Nov 2026): Shameel is the only user, so
-// every screen runs as him. This stands in for `useMsal()` from
-// @azure/msal-react and returns the same shape the pages already read
-// (accounts[0].localAccountId, inProgress, instance), so the pages didn't need
-// rewriting.
+// Who is using the app. There is no login (removed Nov 2026): the first screen
+// asks who is training (lib/people.js) and this stands in for `useMsal()` from
+// @azure/msal-react, returning the shape the pages already read
+// (accounts[0].localAccountId, inProgress, instance).
 //
 // To bring real login back: restore MsalProvider in layout.js and point the
 // imports of `useMsal` back at '@azure/msal-react'.
 
 import { useSyncExternalStore } from 'react';
-import { COACH_ID } from '@/lib/coach';
+import { PEOPLE, currentPerson, onPersonChange } from '@/lib/people';
 
-const ME = {
-  localAccountId: COACH_ID,
-  name: 'Shameel',
-  username: '',
-  idTokenClaims: {},
-};
-
-const STATE = {
-  accounts: [ME],
+const stateFor = (p) => ({
+  accounts: p ? [{ localAccountId: p.id, name: p.name, username: '', idTokenClaims: {} }] : [],
   inProgress: 'none',
   instance: { logoutRedirect: () => {} },
-};
+});
+// One object per person, so React sees the same value until the person changes.
+const NOBODY = stateFor(null);
+const STATES = new Map(PEOPLE.map((p) => [p.id, stateFor(p)]));
 
 export function useMsal() {
-  return STATE;
+  return useSyncExternalStore(onPersonChange, () => STATES.get(currentPerson()?.id) || NOBODY, () => NOBODY);
 }
 
 const never = () => () => {};

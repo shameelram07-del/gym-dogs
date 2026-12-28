@@ -11,6 +11,7 @@ import SessionBuilder from '@/components/coach/SessionBuilder';
 import { useSessionBuilder } from '@/components/coach/useSessionBuilder';
 import { captureError } from '@/lib/monitoring';
 import { isCoach } from '@/lib/coach';
+import { PEOPLE, hasBuiltInPlan } from '@/lib/people';
 
 const CLIENTS_URL = 'https://gymdogs-api-g9d0gve4angygdcj.newzealandnorth-01.azurewebsites.net/api/clients';
 
@@ -34,7 +35,10 @@ const CLIENTS_URL = 'https://gymdogs-api-g9d0gve4angygdcj.newzealandnorth-01.azu
 // in the users container (heartbeats, AI-budget ledger) came back as clients
 // named "Athlete" after the database reset; none of them has a GUID id.
 const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const isRealMember = (c) => !!c && GUID.test(String(c.userId || '').trim());
+// People who make their own plan aren't clients: they never read published
+// sessions, and their weight and training stay on their own profile.
+const ownPlanner = (id) => PEOPLE.some((p) => p.id === id && !hasBuiltInPlan(id));
+const isRealMember = (c) => !!c && GUID.test(String(c.userId || '').trim()) && !ownPlanner(String(c.userId).trim());
 const CLIENTS_KEY = process.env.NEXT_PUBLIC_API_KEY;
 
 const TABS = [

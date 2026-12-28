@@ -15,7 +15,9 @@ import DayReviewCard from '@/components/DayReviewCard';
 import { dayReview } from '@/lib/dayReview';
 import { captureError, breadcrumb } from '@/lib/monitoring';
 import { pickPlan } from '@/lib/plan';
-import { planForDate, rolledWeek, publishToday, isStaleWeekPublish } from '@/lib/weekPlan';
+import { planBase, rolledWeek, publishToday, isStaleWeekPublish } from '@/lib/weekPlan';
+import { sessionFromLogs } from '@/lib/myPlan';
+import { hasBuiltInPlan, personKey, coachContext } from '@/lib/people';
 
 const API = 'https://gymdogs-api-g9d0gve4angygdcj.newzealandnorth-01.azurewebsites.net/api';
 
@@ -269,15 +271,15 @@ export default function DashboardPage() {
     setShowSetup(false);
     // Deliberate: private mode blocks localStorage. Worst case the nudge
     // reappears next visit.
-    try { localStorage.setItem('gd-setup-dismissed', userId); } catch (e) {}
+    try { localStorage.setItem(personKey('gd-setup-dismissed', userId), userId); } catch (e) {}
   };
 
   // uidArg lets loadDashboardData pass the id it was called with, so the backend
   // always has a user to cost-cap and personalise against.
-  async function askCoach(promptText, uidArg) {
+  async function askCoach(promptText, uidArg, onboarding) {
     const who = uidArg || userId;
-    // Standing context for every Home note: never advise lifts that load his back.
-    promptText = `${promptText} Context: he has L4/L5 disc problems, so never suggest deadlifts or loaded spinal bending or twisting.`;
+    // Standing context for every Home note: never advise lifts that load an injury.
+    promptText = `${promptText} ${coachContext(who, onboarding || gdBase?.onboarding)}`.trim();
     setCoachLoading(true);
     try {
       const res = await fetch(`${API}/aiCoach`, {
@@ -360,7 +362,7 @@ export default function DashboardPage() {
       setLevelInfo(computeLevel(allLogs));
       setTimeout(() => setXpAnimated(true), 150);
 
-      const plans = await getJson(
+      const plans = !hasBuiltInPlan(uid) ? sessionFromLogs(logs) : await getJson(
         `${API}/workoutPlans?userId=${uid}`,
         process.env.NEXT_PUBLIC_PLANS_API_KEY || '',
         'workoutPlans'
@@ -377,13 +379,15 @@ export default function DashboardPage() {
         ? profileData.find((p) => p.userId === uid)
         : profileData;
 
+      // A new person has no profile until something is saved; they still get the card.
+      if (!profile && !hasBuiltInPlan(uid) && Array.isArray(logs)) setGdBase({ logs: allLogs, weighIns: [], nutritionLog: [], nutrition: null });
       if (profile && !profile.error) {
         // Readiness and goals are worked out from real training, every load
         // (the old profile.readiness was a stored number nothing updated).
         const soreToday = sorenessOn(Array.isArray(logs) ? logs : [], todayISO());
         setSore(soreToday);
         setReadiness(readinessOf(allLogs, todayISO(), { soreness: soreToday }).score);
-        setGdBase({ logs: allLogs, weighIns: profile.weighIns || [], goalWeight: profile.goalWeight, nutritionLog: profile.nutritionLog || [], nutrition: profile.nutrition || null });
+        setGdBase({ logs: allLogs, weighIns: profile.weighIns || [], goalWeight: profile.goalWeight, nutritionLog: profile.nutritionLog || [], nutrition: profile.nutrition || null, onboarding: profile.onboarding || null });
         if (profile.name && profile.name.length < 50 && !looksLikeGuid(profile.name)) {
           setUserName(titleCase(profile.name));
         }
@@ -400,13 +404,13 @@ export default function DashboardPage() {
       // Deliberate: localStorage throws in private mode; the nudge just doesn't show.
       try {
         const done = (profile && !profile.error && profile.onboardingComplete)
-          || localStorage.getItem('gd-onboarded') === uid;
-        const dismissed = localStorage.getItem('gd-setup-dismissed') === uid;
+          || localStorage.getItem(personKey('gd-onboarded', uid)) === uid;
+        const dismissed = localStorage.getItem(personKey('gd-setup-dismissed', uid)) === uid;
         if (!done && !dismissed) setShowSetup(true);
       } catch (e) {}
 
 
-      askCoach(`Give a short motivational coach note (1 sentence, max 12 words) for someone with a ${streak}-day streak who has done ${weekSessions} sessions this week.`, uid);
+      askCoach(`Give a short motivational coach note (1 sentence, max 12 words) for someone with a ${streak}-day streak who has done ${weekSessions} sessions this week.`, uid, profile?.onboarding);
 
     } catch (err) {
       // This catch is the reason this whole brief exists: it swallowed a
@@ -464,12 +468,13 @@ export default function DashboardPage() {
   const hourNow = rvNow.getHours();
   const rvToday = toLocalISO(rvNow);
   const yesterdayStr = toLocalISO(new Date(rvNow.getFullYear(), rvNow.getMonth(), rvNow.getDate() - 1));
-  const lsGet = (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+  const lsKey = (k) => personKey(k, userId);
+  const lsGet = (k) => { try { return localStorage.getItem(lsKey(k)); } catch (e) { return null; } };
   const reviewDate = !mounted || !gdBase || !weekLogs ? null
     : hourNow >= 19 ? rvToday
     : hourNow < 12 && !lsGet(`gd-review-seen-${yesterdayStr}`) ? yesterdayStr : null;
   const review = reviewDate && reviewHidden !== reviewDate && lsGet(`gd-review-dismissed-${reviewDate}`) !== '1'
-    ? dayReview({ date: reviewDate, logs: weekLogs, nutritionLog: gdBase.nutritionLog, nutrition: gdBase.nutrition })
+    ? dayReview({ userId, date: reviewDate, logs: weekLogs, nutritionLog: gdBase.nutritionLog, nutrition: gdBase.nutrition })
     : null;
   // One AI line per day, cached on the phone; asked again only if the score changes.
   const cachedVerdict = (() => {
@@ -482,12 +487,12 @@ export default function DashboardPage() {
   useEffect(() => {
     if (!review) return;
     // Seen tonight, so it won't come back tomorrow morning.
-    if (review.date === rvToday) { try { localStorage.setItem(`gd-review-seen-${rvToday}`, '1'); } catch (e) {} }
+    if (review.date === rvToday) { try { localStorage.setItem(lsKey(`gd-review-seen-${rvToday}`), '1'); } catch (e) {} }
     if (cachedVerdict || !userId) return;
     let cancelled = false;
     (async () => {
       try {
-        const prompt = `You are Gym Daddy, a straight-talking but warm gym coach. In at most 2 short sentences (35 words max), review Shameel's day and name the one thing to do tomorrow. Facts: ${review.facts} Context: he has L4/L5 disc problems, so never suggest deadlifts or loaded spinal bending or twisting.`;
+        const prompt = `You are Gym Daddy, a straight-talking but warm gym coach. In at most 2 short sentences (35 words max), review ${userName || 'this person'}'s day and name the one thing to do tomorrow. Facts: ${review.facts} ${coachContext(userId, gdBase?.onboarding)}`;
         const res = await fetch(`${API}/aiCoach`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', 'x-functions-key': process.env.NEXT_PUBLIC_AI_COACH_KEY || '' },
@@ -501,7 +506,7 @@ export default function DashboardPage() {
         const text = data.reply || data.message || (typeof data === 'string' ? data : null);
         if (!text || cancelled) return;
         const entry = { score: review.score, text: String(text).trim() };
-        try { localStorage.setItem(`gd-review-ai-${review.date}`, JSON.stringify(entry)); } catch (e) {}
+        try { localStorage.setItem(lsKey(`gd-review-ai-${review.date}`), JSON.stringify(entry)); } catch (e) {}
         setReviewAi((m) => ({ ...m, [review.date]: entry }));
       } catch (e) {
         captureError(e, { screen: 'dashboard', action: 'day-review', endpoint: 'aiCoach' });
@@ -511,7 +516,7 @@ export default function DashboardPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [reviewKey, cachedVerdict, userId]);
   function dismissReview() {
-    try { localStorage.setItem(`gd-review-dismissed-${review.date}`, '1'); localStorage.setItem(`gd-review-seen-${review.date}`, '1'); } catch (e) {}
+    try { localStorage.setItem(lsKey(`gd-review-dismissed-${review.date}`), '1'); localStorage.setItem(lsKey(`gd-review-seen-${review.date}`), '1'); } catch (e) {}
     setReviewHidden(review.date);
   }
 
@@ -528,8 +533,11 @@ export default function DashboardPage() {
   // for the whole component, including inside loadDashboardData.
   const todayStr = toLocalISO(today);
   // Today's session after missed days have moved along (static plan until logs load).
-  const rolled = weekLogs ? rolledWeek(weekLogs, todayStr) : [];
-  const todayRolled = rolled.find((d) => d.date === todayStr) || planForDate(todayStr);
+  const base = planBase(userId, weekLogs || [], todayStr);
+  const rolled = weekLogs ? rolledWeek(weekLogs, todayStr, base) : [];
+  const todayRolled = rolled.find((d) => d.date === todayStr) || base.find((d) => d.date === todayStr);
+  // On their own plan, but haven't made one yet.
+  const needsPlan = !!weekLogs && base.custom && base.every((d) => d.rest) && !base.saved;
   // Only say "you missed it" when that day really was missed, not just pushed back.
   const reallyMissed = rolled.some((d) => d.day === todayRolled?.movedFrom && d.status === 'missed');
   const planIsToday = planDate === todayStr && !isStaleWeekPublish(todayPlan, todayStr, todayRolled);
@@ -537,7 +545,7 @@ export default function DashboardPage() {
   // Gym Daddy, worked out on every render so a check-in tap updates it at once.
   const gd = gdBase ? {
     ready: readinessOf(gdBase.logs, todayStr, { soreness: sore }),
-    goals: goalCheck({ logs: gdBase.logs, weighIns: gdBase.weighIns, goalWeight: gdBase.goalWeight, today: todayStr }),
+    goals: goalCheck({ logs: gdBase.logs, weighIns: gdBase.weighIns, goalWeight: gdBase.goalWeight, today: todayStr, ownPlan: !hasBuiltInPlan(userId) }),
   } : null;
   async function checkIn(level) {
     const before = sore;
@@ -563,7 +571,7 @@ export default function DashboardPage() {
   // (push.webp, pull.webp, legs.webp ...), otherwise the default. A missing
   // file falls back once to the default, then to no image at all.
   // First word solid, the rest outlined on the line below: PUSH / DAY.
-  const megaWords = (sessionName || (stalePlan ? 'No session' : 'Rest day')).trim().split(/\s+/);
+  const megaWords = (sessionName || (needsPlan ? 'Your plan' : stalePlan && !base.custom ? 'No session' : 'Rest day')).trim().split(/\s+/);
   const megaFirst = megaWords.length > 1 ? megaWords[0] : `${megaWords[0]}.`;
   const megaRest = megaWords.length > 1 ? `${megaWords.slice(1).join(' ')}.` : '';
   // No picture yet (Shameel, Nov 2026). Flip HERO_IMAGES_ON to true once real
@@ -716,8 +724,14 @@ export default function DashboardPage() {
           ) : (
             <div style={{ padding: '0 20px 20px' }}>
               <div style={{ background: 'rgba(255,255,255,0.10)', borderRadius: 14, padding: 14, textAlign: 'center', color: 'rgba(255,255,255,0.75)', fontSize: 13, fontWeight: 600, lineHeight: 1.5 }}>
-                {stalePlan ? 'No session set for today yet — check the Train tab or ask your coach.' : 'No session assigned yet'}
+                {needsPlan ? 'Pick your training days and exercises. It takes a couple of minutes.' : base.custom ? 'Nothing planned today. Rest up.' : stalePlan ? 'No session set for today yet — check the Train tab or ask your coach.' : 'No session assigned yet'}
               </div>
+              {needsPlan && (
+                <button onClick={() => router.push('/plan?edit=1')} className="gd-slant" style={{
+                  width: '100%', border: 'none', minHeight: 58, marginTop: 14, letterSpacing: '0.04em', textTransform: 'uppercase',
+                  background: 'var(--grad)', color: 'var(--on-accent)', fontSize: 17, fontWeight: 700, cursor: 'pointer',
+                }}>Make my plan</button>
+              )}
             </div>
           )}
         </div>

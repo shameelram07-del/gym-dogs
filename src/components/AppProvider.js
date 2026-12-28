@@ -1,11 +1,13 @@
 'use client';
 
-// Wraps every screen. Used to be MsalProvider; login was removed (Nov 2026,
-// single-user mode, see src/lib/me.js). It starts error monitoring and the
-// network-block guard, and shows the banner when a network blocks the API.
+// Wraps every screen. Starts error monitoring and the network-block guard, shows
+// the banner when a network blocks the API, and asks who is training before any
+// screen opens (lib/people.js).
 
-import { useEffect, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import ErrorMonitor from '@/components/ErrorMonitor';
+import WhoPicker from '@/components/WhoPicker';
+import { useMounted, useMsal } from '@/lib/me';
 import { installNetGuard, isBlocked, onBlockedChange } from '@/lib/netguard';
 
 // At module load, not in an effect: child screens' effects run before a
@@ -29,12 +31,21 @@ function BlockedBanner() {
   );
 }
 
+// The phone's choice is unknown in the pre-built page, so draw nothing until it
+// is live. The key gives each person a fresh screen: nothing on it carries over.
+function PersonGate({ children }) {
+  const { accounts } = useMsal();
+  const id = accounts[0]?.localAccountId;
+  if (!useMounted()) return <div style={{ minHeight: '100dvh', background: 'var(--bg)' }} />;
+  return id ? <Fragment key={id}>{children}</Fragment> : <WhoPicker />;
+}
+
 export default function AppProvider({ children }) {
   return (
     <>
       <ErrorMonitor />
       <BlockedBanner />
-      {children}
+      <PersonGate>{children}</PersonGate>
     </>
   );
 }

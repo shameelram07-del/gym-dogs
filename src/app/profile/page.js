@@ -3,6 +3,7 @@
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { useMsal, useUserId } from '@/lib/me';
+import { currentPerson, setPerson } from '@/lib/people';
 import BottomNav from '@/components/BottomNav';
 import ThemeToggle from '@/components/ThemeToggle';
 import Reveal from '@/components/Reveal';
@@ -405,6 +406,13 @@ export default function ProfilePage() {
         <Reveal delay={240} style={{ ...cardStyle, padding: 0, overflow: 'hidden' }}>
           <p style={{ ...eyebrow, padding: '16px 18px 10px' }}>Account</p>
           <div style={{ display: 'flex', alignItems: 'center', gap: 14, padding: '12px 18px', borderTop: '1px solid var(--line-2)' }}>
+            <span style={{ flex: 1, minWidth: 0 }}>
+              <span style={{ display: 'block', fontSize: 14, fontWeight: 700 }}>{currentPerson()?.nick}</span>
+              <span style={{ display: 'block', fontSize: 13, color: 'var(--ink-2)', marginTop: 2 }}>Using the app now</span>
+            </span>
+            <button onClick={() => { router.replace('/dashboard'); setPerson(null); }} style={{ minHeight: 44, padding: '0 16px', borderRadius: 14, border: 'none', background: 'var(--accent)', color: 'var(--on-accent)', fontSize: 14, fontWeight: 700, cursor: 'pointer' }}>Switch person</button>
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 14, padding: '12px 18px', borderTop: '1px solid var(--line-2)' }}>
             <div style={{ width: 34, height: 34, borderRadius: 10, background: 'var(--soft)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--ink-2)" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z" /></svg>
             </div>
@@ -445,7 +453,7 @@ export default function ProfilePage() {
           <div style={{ background: 'var(--card)', border: '1px solid var(--line)', borderRadius: 26, padding: 24, width: '100%', maxWidth: 360 }}>
             <h3 style={{ fontSize: 18, fontWeight: 800, margin: '0 0 6px', color: 'var(--ink)' }}>Display name</h3>
             <p style={{ fontSize: 13, color: 'var(--ink-3)', margin: '0 0 18px' }}>This is how you appear in the app and on the leaderboard.</p>
-            <input type="text" value={tempName} onChange={e => setTempName(e.target.value)} placeholder="e.g. Shameel" autoFocus
+            <input type="text" value={tempName} onChange={e => setTempName(e.target.value)} placeholder="Your name" autoFocus
               style={{ width: '100%', background: 'var(--soft)', border: '1px solid var(--accent)', borderRadius: 12, padding: '14px 16px', color: 'var(--ink)', fontSize: 15, outline: 'none', marginBottom: 16, boxSizing: 'border-box' }} />
             <div style={{ display: 'flex', gap: 12 }}>
               <button onClick={() => setEditingName(false)} style={{ flex: 1, padding: 14, borderRadius: 12, border: '1px solid var(--line)', background: 'none', color: 'var(--ink-2)', fontSize: 14, fontWeight: 700, cursor: 'pointer' }}>Cancel</button>

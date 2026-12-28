@@ -959,3 +959,13 @@ Still needed: frontend push (docs only, nothing user-facing)
 - A session can now be done before its own weekday (`settled` in rolledWeek). Home and Plan say why it moved
   (`restsFrom`). The Sunday Day review names the right Monday session.
 - Not done: a nightly 11 pm message. That needs the backend (likely `dayWrap`), which is only on Shameel's PC.
+
+## 2026-12-28 — Two people: FullTimeKid and Fluffy
+- "Who's training?" on first open; the phone remembers; You has Switch person. No password.
+- Fluffy has her own id, so her workouts, food, weight, streak and Gym Daddy are separate from Shameel's.
+- She builds her own weekly plan on Plan (days, names, exercises, sets, reps). Missed days move along as
+  they do for Shameel, but her order is never rearranged. Days before a plan was made are not "missed".
+- Her plan and started sessions are stored as gym logs under her id (planId `myplan`, `session`), not in
+  `workoutPlans`, so neither person can get the other's session. No API change.
+- AI prompts mention the L4/L5 discs only for Shameel; hers use the injuries from her setup answers.
+- She is left out of the Coach client list. Not checked: how backend emails (`dayWrap`) treat her id.

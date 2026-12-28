@@ -121,7 +121,7 @@ function liftHistory(logs) {
  * One line per goal: strength, weight, run.
  * @returns {{key:string,title:string,text:string,tone:'up'|'flat'|'down'|'none'}[]}
  */
-export function goalCheck({ logs, weighIns, goalWeight, today }) {
+export function goalCheck({ logs, weighIns, goalWeight, today, ownPlan = false }) {
   const out = [];
 
   // Strength: lifts done twice or more, latest session vs the one before.
@@ -155,6 +155,13 @@ export function goalCheck({ logs, weighIns, goalWeight, today }) {
     if (toGo !== null) parts.push(toGo > 0 ? `${kgStr(toGo)} to goal` : 'goal reached');
     else parts.push('set a goal weight on Progress');
     out.push({ key: 'weight', title: 'Lean out', tone: delta === null ? 'none' : delta < 0 ? 'up' : delta > 0 ? 'down' : 'flat', text: parts.join(', ') + '.' });
+  }
+
+  // Someone on their own plan hasn't said they want to lose weight or run.
+  if (ownPlan) {
+    const w = out.find((g) => g.key === 'weight');
+    if (w) { w.title = 'Weight'; w.tone = 'none'; }
+    if (!(Array.isArray(logs) ? logs : []).some((l) => runFromLog(l))) return out;
   }
 
   // Run: latest pace vs the average of the runs before it.

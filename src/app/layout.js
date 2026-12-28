@@ -84,9 +84,9 @@ export default function RootLayout({ children }) {
             __html: `(function(){var t=null;try{t=localStorage.getItem('gd-theme');}catch(e){}if(t!=='dark'&&t!=='light'){var m=document.cookie.match(/(?:^|;\\s*)gd-theme=(dark|light)/);t=m?m[1]:'dark';try{localStorage.setItem('gd-theme',t);}catch(e){}}document.documentElement.setAttribute('data-theme',t);})();`,
           }}
         />
-        <AppProvider>
-          <div className="app-shell">{children}</div>
-        </AppProvider>
+        <div className="app-shell">
+          <AppProvider>{children}</AppProvider>
+        </div>
       </body>
     </html>
   );

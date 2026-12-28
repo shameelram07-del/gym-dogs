@@ -10,7 +10,8 @@ import { randomQuote } from '@/lib/quotes';
 import { exerciseLibrary, muscleGroups } from '@/lib/exercises';
 import { captureError, breadcrumb } from '@/lib/monitoring';
 import { eyebrow } from '@/lib/ui';
-import { COACH_ID } from '@/lib/coach';
+import { hasBuiltInPlan, personKey, coachContext } from '@/lib/people';
+import { fetchSession } from '@/lib/myPlan';
 import { pickPlan } from '@/lib/plan';
 import { trainingLogs, sorenessOn } from '@/lib/runs';
 import { readiness as readinessOf, goalCheck, liveComment, finishContext } from '@/lib/gymDaddy';
@@ -224,7 +225,7 @@ export default function WorkoutPage() {
           const data = await res.json();
           const p = Array.isArray(data) ? data.find(x => x.userId === userId) : data;
           if (p && p.name && !isGuid(p.name)) setUserName(p.name);
-          if (p) setBodyData({ weighIns: Array.isArray(p.weighIns) ? p.weighIns : [], goalWeight: p.goalWeight || null });
+          if (p) setBodyData({ weighIns: Array.isArray(p.weighIns) ? p.weighIns : [], goalWeight: p.goalWeight || null, onboarding: p.onboarding || null });
         }
       } catch (e) {
         captureError(e, { screen: 'workout', action: 'load-display-name', endpoint: 'userProfiles' });
@@ -236,7 +237,9 @@ export default function WorkoutPage() {
     if (!userId) return;
     (async () => {
       try {
-        const res = await fetch(`${PLANS_API_URL}?userId=${userId}`, { headers: { 'x-functions-key': PLANS_API_KEY } });
+        const res = hasBuiltInPlan(userId)
+          ? await fetch(`${PLANS_API_URL}?userId=${userId}`, { headers: { 'x-functions-key': PLANS_API_KEY } })
+          : await fetchSession(userId);
         if (res.ok) {
           // Same reading as Home (list or single plan), so the two never disagree.
           const data = pickPlan(await res.json());
@@ -253,7 +256,7 @@ export default function WorkoutPage() {
           // so leaving the screen without hitting Finish no longer loses progress.
           let restored = null;
           try {
-            const raw = localStorage.getItem('gd-workout-progress');
+            const raw = localStorage.getItem(personKey('gd-workout-progress', userId));
             if (raw) {
               const s = JSON.parse(raw);
               // Name must match too: a week-plan day keeps its id when it is swapped
@@ -349,7 +352,7 @@ export default function WorkoutPage() {
   useEffect(() => {
     if (!activePlan || planLoading || showComplete) return;
     try {
-      localStorage.setItem('gd-workout-progress', JSON.stringify({
+      localStorage.setItem(personKey('gd-workout-progress', userId), JSON.stringify({
         planId: activePlan.id, planName: activePlan.name, date: SESSION_DAY, exercises, logs, activeExIdx, startedAt: startRef.current,
       }));
     } catch (e) {
@@ -528,8 +531,8 @@ export default function WorkoutPage() {
   const getAICoachNote = async (summary) => {
     setCoachNoteLoading(true);
     try {
-      const ctx = finishContext({ ready: readinessOf(history || [], SESSION_DAY, { soreness: soreToday }), goals: goalCheck({ logs: history || [], ...bodyData, today: SESSION_DAY }) });
-      const p = `You are Gym Daddy, ${userName}'s coach. ${userName} just finished a ${activePlan.name} session. ${summary}. ${ctx} Goals: get stronger, lean out, improve 3 km run pace. He has L4/L5 disc problems: never suggest deadlifts, loaded spinal bending or twisting. Write a short, warm, direct post-session note that says how today moved those goals. 2-3 sentences. No emojis.`;
+      const ctx = finishContext({ ready: readinessOf(history || [], SESSION_DAY, { soreness: soreToday }), goals: goalCheck({ logs: history || [], ...bodyData, today: SESSION_DAY, ownPlan: !hasBuiltInPlan(userId) }) });
+      const p = `You are Gym Daddy, ${userName}'s coach. ${userName} just finished a ${activePlan.name} session. ${summary}. ${ctx} ${hasBuiltInPlan(userId) ? 'Goals: get stronger, lean out, improve 3 km run pace.' : ''} ${coachContext(userId, bodyData.onboarding)} Write a short, warm, direct post-session note that says how today moved those goals. 2-3 sentences. No emojis.`;
       const res = await fetch(AI_COACH_URL, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'x-functions-key': AI_COACH_KEY },
@@ -565,7 +568,7 @@ export default function WorkoutPage() {
       setSaved(true);
       // Deliberate: the sets are already on the server by this point, so a
       // failure to clear the local copy costs nothing.
-      try { localStorage.removeItem('gd-workout-progress'); } catch (e) {}
+      try { localStorage.removeItem(personKey('gd-workout-progress', userId)); } catch (e) {}
       // Mark today's session complete for this user so the dashboard shows it done.
       // The sets are already saved by this point, so a failure here isn't worth
       // failing the finish over — but it's the reason "done today" goes missing,
@@ -645,7 +648,7 @@ export default function WorkoutPage() {
       <div style={{ minHeight: '100dvh', background: 'var(--bg)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexDirection: 'column', gap: 12, color: 'var(--ink)', padding: '0 28px', textAlign: 'center' }}>
         <div style={{ fontSize: 48 }}>📋</div>
         <p style={{ fontWeight: 800, fontSize: 18 }}>{planLoadFailed ? 'Connection problem' : 'No active session'}</p>
-        <p style={{ color: 'var(--ink-3)', fontSize: 13, lineHeight: 1.6 }}>{planError || 'Your coach has not published a session yet.'}</p>
+        <p style={{ color: 'var(--ink-3)', fontSize: 13, lineHeight: 1.6 }}>{!planLoadFailed && !hasBuiltInPlan(userId) ? 'Open Plan and tap Start on today\u2019s session.' : planError || 'Your coach has not published a session yet.'}</p>
         {planLoadFailed && (
           <button onClick={() => window.location.reload()} style={{ marginTop: 8, background: 'var(--soft)', border: '1px solid var(--line)', borderRadius: 16, padding: '12px 24px', color: 'var(--ink)', fontWeight: 700, fontSize: 14, cursor: 'pointer' }}>
             Retry
@@ -661,7 +664,7 @@ export default function WorkoutPage() {
 
   // Date-strict: a published plan stays active until replaced, so if it's from a
   // previous day, don't present it as today's workout — prompt for a fresh one.
-  const isCoach = userId === COACH_ID;
+  const isCoach = hasBuiltInPlan(userId);
   if (activePlan.date !== SESSION_DAY) {
     const whenStr = activePlan.date && !Number.isNaN(new Date(activePlan.date + 'T00:00:00').getTime())
       ? new Date(activePlan.date + 'T00:00:00').toLocaleDateString('en-NZ', { weekday: 'long', day: 'numeric', month: 'short' })
@@ -675,11 +678,11 @@ export default function WorkoutPage() {
             ? (activePlan.name && whenStr
               ? `Your last session (${activePlan.name} · ${whenStr}) isn't today's. Build today's in the Coach tab.`
               : 'Build today\u2019s workout in the Coach tab.')
-            : `Nothing's been published for today yet. Ask Coach Shameel to set today's session, or give Gym Daddy a nudge.`}
+            : 'Open Plan to see your week, then tap Start on today\u2019s session.'}
         </p>
         <div style={{ display: 'flex', gap: 10, marginTop: 4 }}>
-          <button onClick={() => router.push('/coach')} style={{ background: 'var(--accent)', border: 'none', borderRadius: 16, padding: '14px 24px', color: 'var(--on-accent)', fontWeight: 700, fontSize: 14, cursor: 'pointer' }}>
-            Create today&rsquo;s session
+          <button onClick={() => router.push(isCoach ? '/coach' : '/plan')} style={{ background: 'var(--accent)', border: 'none', borderRadius: 16, padding: '14px 24px', color: 'var(--on-accent)', fontWeight: 700, fontSize: 14, cursor: 'pointer' }}>
+            {isCoach ? 'Create today\u2019s session' : 'Open my plan'}
           </button>
           <button onClick={() => router.push('/dashboard')} style={{ background: 'var(--soft)', border: '1px solid var(--line)', borderRadius: 16, padding: '14px 24px', color: 'var(--ink-2)', fontWeight: 700, fontSize: 14, cursor: 'pointer' }}>
             Home

@@ -2,7 +2,7 @@
 
 # Gym Dogs
 
-Fitness app. **Single user since Nov 2026: Shameel only** (he is also the coach). Live at
+Fitness app. **Two people since 28 Dec 2026: Shameel (FullTimeKid, also the coach) and his sister (Fluffy).** Live at
 **https://gym-dogs.com**, used daily on his iPhone 17 Pro — this is production,
 not a sandbox. Public launch is still some way off, but breaking `main` breaks real users.
 
@@ -26,8 +26,12 @@ not a sandbox. Public launch is still some way off, but breaking `main` breaks r
   CSS custom properties from `src/app/globals.css`. Follow that; don't convert pages to Tailwind.
 - Static export (`output: 'export'`) → Azure Static Web Apps. No server components doing runtime
   work, no API routes in this repo, no `next start` in production.
-- **No login (removed Nov 2026).** `src/lib/me.js` stands in for `useMsal()` and always returns
-  Shameel's account (`COACH_ID` in `src/lib/coach.js`). MSAL packages are gone. To bring login
+- **No login (removed Nov 2026).** The first screen asks who is training (`src/lib/people.js`,
+  `WhoPicker`), the phone remembers, and `src/lib/me.js` stands in for `useMsal()` with that
+  person's id. Not security. Shameel (`COACH_ID`) uses `weekPlan.js` and `workoutPlans`; everyone
+  else makes their own week (`src/lib/myPlan.js`, `MyPlanEditor`), stored as gym logs with planId
+  `myplan` / `session`, because a session in `workoutPlans` reaches everyone. Use `planBase()` for
+  "what is on today", `personKey()` for localStorage, `coachContext()` in AI prompts. MSAL packages are gone. To bring login
   back, restore an MSAL provider and point the `useMsal` imports back at `@azure/msal-react`.
   Consequence: the site and the API keys in its bundle are open to anyone with the URL.
 - **Community was removed (Nov 2026).** `/community` redirects to Home. The backend

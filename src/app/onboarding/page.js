@@ -2,6 +2,7 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useUserId } from '@/lib/me';
+import { hasBuiltInPlan, personKey } from '@/lib/people';
 import QuoteCard from '@/components/QuoteCard';
 import Reveal from '@/components/Reveal';
 import { captureError } from '@/lib/monitoring';
@@ -112,7 +113,7 @@ export default function OnboardingPage() {
     if (savedOk) {
       // Deliberate: private mode blocks this. The profile write already
       // succeeded, so the flag is only a shortcut.
-      try { localStorage.setItem('gd-onboarded', userId); } catch (e) {}
+      try { localStorage.setItem(personKey('gd-onboarded', userId), userId); } catch (e) {}
     }
     return savedOk;
   }
@@ -154,6 +155,8 @@ export default function OnboardingPage() {
       const ok = await saveOnboarding();
       setSaving(false);
       if (!ok) { setSaveError(true); return; }
+      // On their own plan there is nothing to wait for: go and make it.
+      if (!hasBuiltInPlan(userId)) { router.push('/plan?edit=1'); return; }
       setFinished(true);
       let p = 0;
       const interval = setInterval(() => {
@@ -276,8 +279,8 @@ export default function OnboardingPage() {
           <div style={{ display: 'flex', gap: 12, marginTop: 18, background: `linear-gradient(135deg, var(--ai-card-1), var(--ai-card-2))`, borderRadius: CARD_R, padding: 16 }}>
             <span style={{ fontSize: 18 }}>✨</span>
             <div>
-              <div style={{ ...eyebrow, color: 'var(--on-dark-2)', marginBottom: 4 }}>Coach Shameel</div>
-              <div style={{ fontSize: 13, color: 'var(--on-dark)', lineHeight: 1.5 }}>Thanks — this helps me build the perfect plan for you.</div>
+              <div style={{ ...eyebrow, color: 'var(--on-dark-2)', marginBottom: 4 }}>{hasBuiltInPlan(userId) ? 'Coach Shameel' : 'Gym Daddy'}</div>
+              <div style={{ fontSize: 13, color: 'var(--on-dark)', lineHeight: 1.5 }}>{hasBuiltInPlan(userId) ? 'Thanks — this helps me build the perfect plan for you.' : 'Thanks. I will keep this in mind when I coach you. Next, make your plan.'}</div>
             </div>
           </div>
         </Reveal>

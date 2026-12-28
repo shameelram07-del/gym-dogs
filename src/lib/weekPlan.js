@@ -9,6 +9,8 @@
 import { exerciseLibrary, muscleGroups } from '@/lib/exercises';
 import { todayISO, toLocalISO } from '@/lib/day';
 import { trainingLogs, isRunLog, gymSkippedOn } from '@/lib/runs';
+import { hasBuiltInPlan } from '@/lib/people';
+import { myWeekDays, saveSession } from '@/lib/myPlan';
 
 const API = 'https://gymdogs-api-g9d0gve4angygdcj.newzealandnorth-01.azurewebsites.net/api';
 const PLANS_KEY = process.env.NEXT_PUBLIC_PLANS_API_KEY;
@@ -132,6 +134,8 @@ export function planForDate(iso) {
 export function isStaleWeekPublish(plan, iso, expected) {
   if (!plan || !String(plan.id || '').startsWith('week-')) return false;
   const p = expected || planForDate(iso);
+  // Their own plan was edited after Start, before anything was logged.
+  if (p.planAt && p.status === 'today' && plan.planAt !== p.planAt) return true;
   return p.rest || plan.name !== `${p.name} Day`;
 }
 
@@ -152,16 +156,17 @@ export function weekDays(today = new Date()) {
  * not week-..., so isStaleWeekPublish leaves it alone, and Plan uses the id
  * to mark the missed day done. Returns the plan.
  */
-export async function publishMakeUp(userId, fromIso) {
-  const p = planForDate(fromIso);
+export async function publishMakeUp(userId, fromIso, session) {
+  const p = session || planForDate(fromIso);
   if (p.rest) throw new Error('That day is a rest day in the plan');
   const today = todayISO();
   const label = new Date(fromIso + 'T12:00:00').toLocaleDateString('en-NZ', { weekday: 'long', day: 'numeric', month: 'short' });
   const plan = {
     id: makeUpId(fromIso), name: `${p.name} Day`, tag: 'STRENGTH', focus: p.focus, date: today, makeUpFor: fromIso,
-    notes: `Catching up ${label}'s session from your 5-day plan.`,
-    exercises: p.exercises, isActive: true, assignedTo: [], coachId: userId, createdAt: new Date().toISOString(),
+    notes: `Catching up ${label}'s session from your ${p.planAt ? 'plan' : '5-day plan'}.`,
+    exercises: p.exercises, planAt: p.planAt, isActive: true, assignedTo: [], coachId: userId, createdAt: new Date().toISOString(),
   };
+  if (!hasBuiltInPlan(userId)) { await saveSession(userId, plan); return plan; }
   const res = await fetch(`${API}/workoutPlans`, {
     method: 'POST', headers: { 'Content-Type': 'application/json', 'x-functions-key': PLANS_KEY || '' },
     body: JSON.stringify(plan),
@@ -212,6 +217,13 @@ function spreadOut(list, yesterday) {
   walk([], list, yesterday, 0);
   return best;
 }
+/** The week's plan before anything moves: Shameel's built-in one, or the person's own. */
+export function planBase(userId, logs, today = todayISO()) {
+  return hasBuiltInPlan(userId) ? weekDays(new Date(today + 'T12:00:00')) : myWeekDays(logs, today);
+}
+
+// A week somebody made themselves (base.custom) keeps their order: no swapping
+// for back-to-back days, and the latest session is the first dropped.
 export function rolledWeek(logs, today = todayISO(), base = weekDays(new Date(today + 'T12:00:00'))) {
   const all = Array.isArray(logs) ? logs : [];
   const gym = trainingLogs(all).filter((l) => !isRunLog(l));
@@ -234,13 +246,13 @@ export function rolledWeek(logs, today = todayISO(), base = weekDays(new Date(to
     const left = [...queue, ...base.filter((x) => x.date > d.date && !x.rest && !settled.has(x.date)).map(owe)];
     const slots = base.filter((x) => x.date >= d.date && (!x.rest || dow(x.date) === 6)).length;
     const dropped = [];
-    for (const w of DROP_ORDER) {
+    for (const w of base.custom ? [0, 6, 5, 4, 3, 2, 1] : DROP_ORDER) {
       if (left.length <= slots) break;
       const i = left.findIndex((s) => dow(s.from) === w);
       if (i >= 0) dropped.push(left.splice(i, 1)[0].name);
     }
     const yesterday = trainedDayBefore(d.date);
-    return { order: spreadOut(left, yesterday), dropped, yesterday };
+    return { order: base.custom ? left : spreadOut(left, yesterday), dropped, yesterday };
   };
   const settle = (s) => {
     const i = queue.findIndex((q) => q.from === s.from);
@@ -289,7 +301,7 @@ export function rolledWeek(logs, today = todayISO(), base = weekDays(new Date(to
     const s = trains ? ahead.order.shift() : null;
     if (!s) { out.push(on(d, null)); continue; }
     const day = on(d, s, d.date === today ? 'today' : 'planned');
-    const next = ahead.order.filter((x) => x.from < s.from).sort((a, b) => (a.from < b.from ? -1 : 1))[0];
+    const next = !base.custom && ahead.order.filter((x) => x.from < s.from).sort((a, b) => (a.from < b.from ? -1 : 1))[0];
     const after = next && ahead.yesterday.find((n) => clash(n, next.name));
     if (after) day.restsFrom = { next: next.name, after };
     ahead.yesterday = [s.name];
@@ -308,10 +320,11 @@ export async function publishToday(userId, session) {
   if (p.rest) throw new Error('Today is a rest day in the plan');
   const now = new Date();
   const plan = {
-    id: `week-${todayISO()}`, name: `${p.name} Day`, tag: 'STRENGTH', focus: p.focus, date: todayISO(),
-    notes: `From your 5-day plan. Morning run first: 3 km, ${p.run.toLowerCase()}.`,
-    exercises: p.exercises, isActive: true, assignedTo: [], coachId: userId, createdAt: now.toISOString(),
+    id: `week-${todayISO()}${p.planAt ? `-${p.planAt}` : ''}`, name: `${p.name} Day`, tag: 'STRENGTH', focus: p.focus, date: todayISO(),
+    notes: p.run ? `From your 5-day plan. Morning run first: 3 km, ${p.run.toLowerCase()}.` : 'From your plan.',
+    exercises: p.exercises, planAt: p.planAt, isActive: true, assignedTo: [], coachId: userId, createdAt: now.toISOString(),
   };
+  if (!hasBuiltInPlan(userId)) { await saveSession(userId, plan); return plan; }
   const res = await fetch(`${API}/workoutPlans`, {
     method: 'POST', headers: { 'Content-Type': 'application/json', 'x-functions-key': PLANS_KEY || '' },
     body: JSON.stringify(plan),

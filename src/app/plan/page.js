@@ -1,12 +1,15 @@
 'use client';
 
-// PLAN. Shameel's 5-day week (Dec 2026): each weekday is a morning 3 km run and
+// PLAN. Someone other than Shameel sees the week they made themselves
+// (components/MyPlanEditor.js) with no planned runs.
+//
+// Shameel's 5-day week (Dec 2026): each weekday is a morning 3 km run and
 // a gym session. Runs are logged here (time, distance, feel); Start publishes
 // the day's session and opens Train. Replaces Coach in the nav; the one-off
 // builder is still at /coach, linked at the bottom.
 
-import { useState, useEffect, useCallback } from 'react';
-import { useRouter } from 'next/navigation';
+import { Suspense, useState, useEffect, useCallback } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useMsal } from '@/lib/me';
 import BottomNav from '@/components/BottomNav';
 import DaySheet from '@/components/DaySheet';
@@ -14,7 +17,10 @@ import { todayISO, onDayChange } from '@/lib/day';
 import { captureError } from '@/lib/monitoring';
 import { eyebrow, chip } from '@/lib/ui';
 import { pickPlan } from '@/lib/plan';
-import { rolledWeek, planForDate, publishToday, publishMakeUp, makeUpId, isStaleWeekPublish } from '@/lib/weekPlan';
+import { rolledWeek, planBase, publishToday, publishMakeUp, makeUpId, isStaleWeekPublish } from '@/lib/weekPlan';
+import { hasBuiltInPlan } from '@/lib/people';
+import { sessionFromLogs } from '@/lib/myPlan';
+import MyPlanEditor from '@/components/MyPlanEditor';
 import {
   isRunLog, runFromLog, parseRunTime, fmtTime, fmtPace, saveRun, skipRun, clearRun, setGymSkipped,
   runStateOn, gymSkippedOn, trainingLogs,
@@ -44,7 +50,12 @@ const Tick = () => (
   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12l5 5L19 7" /></svg>
 );
 
+// useSearchParams needs a Suspense wrapper in a static export.
 export default function PlanPage() {
+  return <Suspense fallback={null}><PlanScreen /></Suspense>;
+}
+
+function PlanScreen() {
   const router = useRouter();
   const { accounts } = useMsal();
   const userId = accounts[0]?.localAccountId;
@@ -53,6 +64,9 @@ export default function PlanPage() {
   const [activePlan, setActivePlan] = useState(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
+  // /plan?edit=1 (Make my plan on Home, end of setup) opens the editor straight away.
+  const wantsEdit = useSearchParams().has('edit');
+  const [editing, setEditing] = useState(wantsEdit);
   const [sheet, setSheet] = useState(false);
   const [starting, setStarting] = useState(false);
   const [startError, setStartError] = useState('');
@@ -71,12 +85,13 @@ export default function PlanPage() {
     try {
       const [lr, pr] = await Promise.all([
         fetch(`${API}/gymLogs?userId=${userId}`, { headers: { 'x-functions-key': LOGS_KEY || '' } }),
-        fetch(`${API}/workoutPlans?userId=${userId}`, { headers: { 'x-functions-key': PLANS_KEY || '' } }),
+        hasBuiltInPlan(userId) ? fetch(`${API}/workoutPlans?userId=${userId}`, { headers: { 'x-functions-key': PLANS_KEY || '' } }) : null,
       ]);
       if (!lr.ok) throw new Error(`gymLogs ${lr.status}`);
       const l = await lr.json();
       setLogs(Array.isArray(l) ? l : []);
-      if (pr.ok) setActivePlan(pickPlan(await pr.json()));
+      if (!pr) setActivePlan(sessionFromLogs(l));
+      else if (pr.ok) setActivePlan(pickPlan(await pr.json()));
       else if (pr.status !== 404) captureError(new Error(`workoutPlans ${pr.status}`), { screen: 'plan', action: 'load-plan' });
     } catch (e) {
       setLoadError('Couldn\u2019t load your week. Check your connection and pull to refresh.');
@@ -98,7 +113,12 @@ export default function PlanPage() {
   }
 
   // Missed days move along: see rolledWeek in lib/weekPlan.js.
-  const week = rolledWeek(logs, day);
+  const base = planBase(userId, logs, day);
+  const week = rolledWeek(logs, day, base);
+  const own = !!base.custom;
+  const perWeek = own ? base.filter((d) => !d.rest).length : 5;
+  const noPlan = own && !base.saved;
+  const restToday = !!base.find((d) => d.date === day)?.rest;
   // `logs` holds everything saved, skips included; `train` is only real training.
   const train = trainingLogs(logs);
   const runs = train.map(runFromLog).filter(Boolean);
@@ -107,7 +127,7 @@ export default function PlanPage() {
   const gymOn = (date) => train.some((l) => l.date === date && !isRunLog(l));
   const gymSkipped = (date) => !gymOn(date) && gymSkippedOn(logs, date);
   // Five sessions a week, wherever they land (a Saturday catch-up counts).
-  const doneDays = Math.min(5, week.sessionsDone);
+  const doneDays = Math.min(perWeek, week.sessionsDone);
   const weekKm = week.reduce((a, d) => a + (runOn(d.date)?.km || 0), 0);
   const today = week.find((d) => d.date === day) || week[0];
   const todayRun = runOn(day);
@@ -137,7 +157,7 @@ export default function PlanPage() {
     if (activePlan && activePlan.id === makeUpId(fromIso) && activePlan.date === day) { router.push('/workout'); return; }
     setStarting(true);
     try {
-      await publishMakeUp(userId, fromIso);
+      await publishMakeUp(userId, fromIso, own ? base.find((d) => d.date === fromIso) : undefined);
       router.push('/workout');
     } catch (e) {
       setStartError(e.message || 'Could not start that session.');
@@ -156,23 +176,23 @@ export default function PlanPage() {
     } finally { setSkipping(false); }
   }
 
-  const word = today.rest ? 'Rest.' : `${today.name}.`;
+  const word = noPlan ? 'Your plan.' : today.rest ? 'Rest.' : `${today.name}.`;
 
   return (
     <div style={{ minHeight: '100dvh', background: 'var(--bg)', color: 'var(--ink)', paddingBottom: 120 }}>
       <div style={{ padding: '56px 20px 0', display: 'flex', flexDirection: 'column', gap: 18 }}>
         <div>
-          <p style={{ ...eyebrow, letterSpacing: '0.14em', marginBottom: 8 }}>This week &middot; {week[0].dayNum}&ndash;{week[4].dayNum}{week[0].rotation ? <> &middot; Week {week[0].rotation} of 3</> : null}</p>
+          <p style={{ ...eyebrow, letterSpacing: '0.14em', marginBottom: 8 }}>This week &middot; {week[0].dayNum}&ndash;{week[own ? 6 : 4].dayNum}{week[0].rotation ? <> &middot; Week {week[0].rotation} of 3</> : null}</p>
           <h1 className="gd-title">Plan.</h1>
         </div>
 
         <div>
           <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 14, marginBottom: 10 }}>
-            <span><b>{doneDays} of 5</b> <span style={{ color: 'var(--ink-2)' }}>days done</span></span>
-            <span><b>{weekKm.toFixed(1)} km</b> <span style={{ color: 'var(--ink-2)' }}>run this week</span></span>
+            <span><b>{doneDays} of {perWeek}</b> <span style={{ color: 'var(--ink-2)' }}>days done</span></span>
+            {(!own || weekKm > 0) && <span><b>{weekKm.toFixed(1)} km</b> <span style={{ color: 'var(--ink-2)' }}>run this week</span></span>}
           </div>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, minmax(0, 1fr))', gap: 6 }}>
-            {[0, 1, 2, 3, 4].map((i) => (
+          <div style={{ display: 'grid', gridTemplateColumns: `repeat(${Math.max(1, perWeek)}, minmax(0, 1fr))`, gap: 6 }}>
+            {Array.from({ length: Math.max(1, perWeek) }, (_, i) => i).map((i) => (
               <div key={i} className={i < doneDays ? 'gd-pour' : undefined} style={{
                 height: 6, borderRadius: 3, animationDelay: `${0.1 + i * 0.15}s`,
                 background: i < doneDays ? 'var(--accent)' : i === doneDays && !today.rest && !todayGym ? 'var(--ember)' : 'var(--soft)',
@@ -187,10 +207,25 @@ export default function PlanPage() {
         <div style={{ ...card, padding: 22, display: 'flex', flexDirection: 'column', gap: 14 }}>
           <p style={{ ...eyebrow, letterSpacing: '0.14em' }}>Today &middot; {new Date().toLocaleDateString('en-NZ', { weekday: 'long' })}</p>
           <h2 key={word} className="gd-mega gd-thud" aria-label={word} style={{ fontSize: 'clamp(56px, 18vw, 72px)' }}>
-            {word.split('').map((ch, i) => <span key={i} className="gd-ltr" style={{ animationDelay: `${0.15 + i * 0.06}s` }}>{ch}</span>)}
+            {/* Letters drop in one by one; each word stays whole so "Full Body" keeps its space. */}
+            {word.split(' ').map((w, n, all) => {
+              const before = all.slice(0, n).join(' ').length;
+              return (
+                <span key={n}>{n > 0 && ' '}<span style={{ display: 'inline-block', maxWidth: '100%' }}>
+                  {w.split('').map((ch, i) => <span key={i} className="gd-ltr" style={{ animationDelay: `${0.15 + (before + i) * 0.06}s` }}>{ch}</span>)}
+                </span></span>
+              );
+            })}
           </h2>
 
-          {today.rest ? (
+          {noPlan ? (
+            <>
+              <p style={{ margin: 0, fontSize: 15, lineHeight: 1.5, color: 'var(--ink-2)' }}>{loading ? 'Loading…' : 'You haven\u2019t made a plan yet. Pick your training days, then the exercises for each one.'}</p>
+              {!loading && !loadError && (
+                <button onClick={() => setEditing(true)} className="gd-slant" style={{ minHeight: 58, fontSize: 16, fontWeight: 700, border: 'none', background: 'var(--grad)', color: 'var(--on-accent)', letterSpacing: '0.04em', textTransform: 'uppercase', cursor: 'pointer' }}>Make my plan</button>
+              )}
+            </>
+          ) : today.rest ? (
             <p style={{ margin: 0, fontSize: 15, lineHeight: 1.5, color: 'var(--ink-2)' }}>Rest day. A long walk if you feel like it. Recovery is part of the plan.</p>
           ) : (
             <>
@@ -201,7 +236,7 @@ export default function PlanPage() {
                     : `${today.name} moved here from ${today.movedFrom}${today.day === 'Sat' || today.status !== 'today' ? '.' : ', so the rest of the week slides along a day.'}`}
                 </p>
               )}
-              <button onClick={() => setSheet(true)} style={{ ...row, width: '100%', border: 'none', color: 'var(--ink)', textAlign: 'left', cursor: 'pointer', minHeight: 64 }}>
+              {today.run && <button onClick={() => setSheet(true)} style={{ ...row, width: '100%', border: 'none', color: 'var(--ink)', textAlign: 'left', cursor: 'pointer', minHeight: 64 }}>
                 {todayRunSkipped ? <span style={skipBox}><Dash /></span> : <span style={tickBox(!!todayRun)}>{todayRun && <Tick />}</span>}
                 <span style={{ flex: 1, minWidth: 0 }}>
                   <span style={{ display: 'block', fontSize: 15, fontWeight: 600 }}>Morning run &middot; 3 km</span>
@@ -210,7 +245,7 @@ export default function PlanPage() {
                   </span>
                 </span>
                 <span style={{ fontSize: 13, fontWeight: 700 }}>{todayRun || todayRunSkipped ? 'Edit' : 'Log'}</span>
-              </button>
+              </button>}
               <div style={row}>
                 {todayGymSkipped ? <span style={skipBox}><Dash /></span> : <span style={tickBox(todayGym)}>{todayGym && <Tick />}</span>}
                 <button onClick={() => setOpenDay(today.date)} aria-label={`See today's ${today.name} exercises`} style={{ flex: 1, minWidth: 0, minHeight: 44, background: 'none', border: 'none', padding: 0, color: 'var(--ink)', textAlign: 'left', cursor: 'pointer' }}>
@@ -283,9 +318,13 @@ export default function PlanPage() {
           All past workouts &rsaquo;
         </button>
 
+        {own && !noPlan && (
+          <button onClick={() => setEditing(true)} style={{ minHeight: 56, borderRadius: 18, border: 'none', background: 'var(--soft)', color: 'var(--ink)', fontSize: 15, fontWeight: 700, cursor: 'pointer' }}>Change my plan</button>
+        )}
+
         {/* ── RUNS ── */}
         <div style={{ ...card, padding: 20, display: 'flex', flexDirection: 'column', gap: 12 }}>
-          <p style={{ ...eyebrow, letterSpacing: '0.14em' }}>Morning runs</p>
+          <p style={{ ...eyebrow, letterSpacing: '0.14em' }}>{own ? 'Runs' : 'Morning runs'}</p>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 10 }}>
             {[[best3k ? fmtTime(best3k) : '–', 'Best 3 km', true], [weekKm.toFixed(1), 'Km this week'], [String(runs.length), 'Runs logged']].map(([v, l, gold]) => (
               <div key={l} style={{ background: 'var(--soft)', borderRadius: 18, padding: '14px 12px' }}>
@@ -294,6 +333,7 @@ export default function PlanPage() {
               </div>
             ))}
           </div>
+          {own && <button onClick={() => setSheet(true)} style={{ minHeight: 48, borderRadius: 14, border: 'none', background: 'var(--soft)', color: 'var(--ink)', fontSize: 14, fontWeight: 700, cursor: 'pointer' }}>{todayRun ? 'Edit today\u2019s run' : 'Log a run'}</button>}
           {runs.length === 0 ? (
             <p style={{ margin: 0, fontSize: 13, color: 'var(--ink-2)' }}>{loading ? 'Loading…' : 'No runs yet. Your first one sets the bar.'}</p>
           ) : runs.slice().sort((a, b) => (a.date < b.date ? 1 : -1)).slice(0, 5).map((r) => (
@@ -305,14 +345,14 @@ export default function PlanPage() {
           ))}
         </div>
 
-        <button onClick={() => router.push('/coach')} style={{
+        {!own && <button onClick={() => router.push('/coach')} style={{
           minHeight: 56, padding: '0 18px', borderRadius: 18, border: '1px dashed var(--line)', background: 'transparent',
           color: 'var(--ink)', textAlign: 'left', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'space-between',
         }}>
           <span><span style={{ display: 'block', fontSize: 15, fontWeight: 600 }}>Build a one-off session</span>
             <span style={{ display: 'block', fontSize: 13, color: 'var(--ink-2)', marginTop: 2 }}>For days off-plan</span></span>
           <span aria-hidden="true" style={{ fontSize: 20 }}>&rsaquo;</span>
-        </button>
+        </button>}
       </div>
 
       {openDay && (() => {
@@ -322,10 +362,11 @@ export default function PlanPage() {
           <DaySheet day={d} isToday={d.date === day} starting={starting} error={startError}
             logs={train.filter((l) => l.date === d.date && !isRunLog(l))}
             onStart={startGym} onClose={() => setOpenDay(null)}
-            onMakeUp={d.status === 'missed' && !d.caughtUp && planForDate(day).rest && today.status !== 'today' ? () => startMakeUp(d.date) : null} />
+            onMakeUp={d.status === 'missed' && !d.caughtUp && restToday && today.status !== 'today' ? () => startMakeUp(d.date) : null} />
         );
       })()}
       {sheet && <RunSheet userId={userId} date={day} existing={todayRun} skipped={todayRunSkipped} best3k={best3k} onClose={() => setSheet(false)} onSaved={() => { setSheet(false); load(); }} />}
+      {editing && own && !loading && !loadError && <MyPlanEditor userId={userId} logs={logs} onClose={() => setEditing(false)} onSaved={() => { setEditing(false); load(); }} />}
       <BottomNav />
     </div>
   );
