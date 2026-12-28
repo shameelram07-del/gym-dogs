@@ -5,12 +5,15 @@
 
 import { trainingLogs, isRunLog, gymSkippedOn, runStateOn, sorenessOn } from '@/lib/runs';
 import { rolledWeek, planBase } from '@/lib/weekPlan';
+import { isLogged, setVolume, setTopKg } from '@/lib/sets';
 import { summariseDay, DEFAULT_TARGETS } from '@/lib/nutrition';
 
 const parseSets = (l) => { try { return JSON.parse(l.sets_data || '[]') || []; } catch (e) { return []; } };
-const isDone = (s) => s && (Number(s.reps) > 0 || s.done);
-const topKg = (sets) => sets.filter(isDone).reduce((m, s) => Math.max(m, Number(s.kg) || 0), 0);
-const repsAt = (sets, kg) => (sets.find((s) => isDone(s) && Number(s.kg) === kg) || {}).reps;
+const topKg = (sets, name) => sets.filter(isLogged).reduce((m, s) => Math.max(m, setTopKg(s, name)), 0);
+const repsAt = (sets, kg) => {
+  const s = sets.find((x) => isLogged(x) && (Number(x.kg) === kg || Number(x.kgR) === kg)) || {};
+  return Number(s.kg) === kg ? s.reps : s.repsR;
+};
 const addDays = (iso, n) => { const d = new Date(iso + 'T12:00:00'); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const WEEKDAY = (iso) => new Date(iso + 'T12:00:00').toLocaleDateString('en-NZ', { weekday: 'long' });
 
@@ -42,13 +45,13 @@ export function dayReview({ userId, date, logs, nutritionLog = [], nutrition = n
     gym.name = (todays.find((l) => l.planName) || {}).planName?.replace(/ Day$/, '') || gym.name;
     gym.exercises = new Set(todays.map((l) => l.exName)).size;
     for (const l of todays) {
-      const sets = parseSets(l).filter(isDone);
+      const sets = parseSets(l).filter(isLogged);
       gym.sets += sets.length;
-      gym.kg += sets.reduce((a, s) => a + (Number(s.kg) || 0) * (Number(s.reps) || 0), 0);
-      const kg = topKg(sets);
+      gym.kg += sets.reduce((a, s) => a + setVolume(s, l.exName), 0);
+      const kg = topKg(sets, l.exName);
       if (!kg) continue;
       const prev = gymLogs.filter((x) => x.exName === l.exName && x.date < date).sort((a, b) => (a.date < b.date ? 1 : -1))[0];
-      const prevKg = prev ? topKg(parseSets(prev)) : 0;
+      const prevKg = prev ? topKg(parseSets(prev), l.exName) : 0;
       const cand = { name: l.exName, kg, reps: repsAt(sets, kg), delta: prevKg ? kg - prevKg : null };
       const score = (c) => (c.delta || 0) * 1000 + c.kg;
       if (!gym.best || score(cand) > score(gym.best)) gym.best = cand;

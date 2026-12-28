@@ -14,6 +14,8 @@
 //
 // Pure — no React, no fetch — so both screens read the same number.
 
+import { setTopKg } from '@/lib/sets';
+
 /**
  * Every exercise's best set, heaviest first.
  *
@@ -30,8 +32,8 @@ export function personalBests(logs, onError) {
     try {
       const sets = JSON.parse(log.sets_data || '[]');
       sets.forEach((s) => {
-        const kg = parseFloat(s && s.kg);
-        if (!Number.isFinite(kg) || kg <= 0) return;
+        const kg = setTopKg(s, log.exName); // 0 for cardio and holds
+        if (kg <= 0) return;
         if (!best[log.exName] || kg > best[log.exName].weight) {
           best[log.exName] = { exercise: log.exName, weight: kg, date: log.date };
         }

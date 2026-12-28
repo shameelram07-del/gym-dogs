@@ -6,6 +6,7 @@
 
 import { useState } from 'react';
 import { eyebrow } from '@/lib/ui';
+import { isLogged, setText, targetText } from '@/lib/sets';
 import { ExercisePhoto, ExerciseMedia } from '@/components/ExerciseArt';
 
 function parseSets(log) {
@@ -14,8 +15,6 @@ function parseSets(log) {
     return Array.isArray(s) ? s : [];
   } catch { return []; }
 }
-const isLogged = (s) => !!((s.reps && String(s.reps).trim()) || s.done);
-const setText = (s) => (Number(s.kg) > 0 ? `${s.kg} kg × ${s.reps || '–'}` : `${s.reps || '–'} reps`);
 
 // onMakeUp: set by Plan for a missed earlier day this week; shows a button to do
 // that day's session today instead.
@@ -51,7 +50,7 @@ export default function DaySheet({ day, logs, isToday, onClose, onStart, onMakeU
                 <ExercisePhoto name={x.name} size={44} />
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <p style={{ margin: 0, fontSize: 15, fontWeight: 700 }}>{x.name}</p>
-                  <p style={{ margin: '2px 0 0', fontSize: 13, color: 'var(--ink-2)', lineHeight: 1.5 }}>{x.sets.map(setText).join(' · ')}</p>
+                  <p style={{ margin: '2px 0 0', fontSize: 13, color: 'var(--ink-2)', lineHeight: 1.5 }}>{x.sets.map((s) => setText(s, x.name)).join(' · ')}</p>
                 </div>
               </div>
             ))}
@@ -71,7 +70,7 @@ export default function DaySheet({ day, logs, isToday, onClose, onStart, onMakeU
                   <ExercisePhoto name={e.name} size={44} />
                   <span style={{ flex: 1, minWidth: 0 }}>
                     <span style={{ display: 'block', fontSize: 15, fontWeight: 700 }}>{e.name}</span>
-                    <span style={{ display: 'block', fontSize: 13, color: 'var(--ink-2)', marginTop: 2 }}>{e.sets} sets · {e.reps}</span>
+                    <span style={{ display: 'block', fontSize: 13, color: 'var(--ink-2)', marginTop: 2 }}>{targetText(e)}</span>
                   </span>
                   <span aria-hidden="true" style={{ color: 'var(--ink-3)', fontSize: 18, transform: isOpen ? 'rotate(90deg)' : 'none' }}>&rsaquo;</span>
                 </button>

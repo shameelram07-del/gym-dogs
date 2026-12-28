@@ -8,7 +8,7 @@
 
 import { exerciseLibrary, muscleGroups } from '@/lib/exercises';
 import { todayISO, toLocalISO } from '@/lib/day';
-import { MYPLAN_PLAN_ID, SESSION_PLAN_ID, firstSet, latestBy, postLog } from '@/lib/runs';
+import { readLogs, MYPLAN_PLAN_ID, SESSION_PLAN_ID, firstSet, latestBy, postLog } from '@/lib/runs';
 
 const API = 'https://gymdogs-api-g9d0gve4angygdcj.newzealandnorth-01.azurewebsites.net/api/gymLogs';
 const KEY = process.env.NEXT_PUBLIC_API_KEY;
@@ -90,6 +90,6 @@ export function sessionFromLogs(logs) {
 export async function fetchSession(userId) {
   const res = await fetch(`${API}?userId=${userId}`, { headers: { 'x-functions-key': KEY || '' } });
   if (!res.ok) return { ok: false, status: res.status === 404 ? 404 : res.status };
-  const plan = sessionFromLogs(await res.json());
+  const plan = sessionFromLogs(readLogs(await res.json()));
   return plan ? { ok: true, status: 200, json: async () => plan } : { ok: false, status: 404 };
 }

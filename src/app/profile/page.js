@@ -3,6 +3,7 @@
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { useMsal, useUserId } from '@/lib/me';
+import { setVolume } from '@/lib/sets';
 import { currentPerson, setPerson } from '@/lib/people';
 import BottomNav from '@/components/BottomNav';
 import ThemeToggle from '@/components/ThemeToggle';
@@ -76,7 +77,7 @@ function calcTotalVolume(logs) {
   (logs || []).forEach(log => {
     try {
       const sets = JSON.parse(log.sets_data || '[]');
-      sets.forEach(s => { if (s.kg && s.reps) total += parseFloat(s.kg) * parseFloat(s.reps); });
+      sets.forEach(s => { total += setVolume(s, log.exName); });
     } catch (e) {
       // Same corrupt-doc case as the dashboard — here it silently lowers the level.
       captureError(e, { screen: 'profile', action: 'parse-sets' });

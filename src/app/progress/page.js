@@ -1,5 +1,6 @@
 'use client';
 import { todayISO, toLocalISO } from '@/lib/day';
+import { setVolume } from '@/lib/sets';
 import { heatLevel, heatMax, heatStyle } from '@/lib/heat';
 
 import { useState, useEffect, useRef } from 'react';
@@ -69,7 +70,7 @@ function calcWeeklyVolume(logs) {
     if (!weeks[weekKey]) weeks[weekKey] = 0;
     try {
       const sets = JSON.parse(log.sets_data || '[]');
-      sets.forEach(s => { if (s.kg && s.reps) weeks[weekKey] += parseFloat(s.kg) * parseFloat(s.reps); });
+      sets.forEach(s => { weeks[weekKey] += setVolume(s, log.exName); });
     } catch (e) {
       // A doc we wrote that won't parse understates this week's volume.
       captureError(e, { screen: 'progress', action: 'parse-sets' });
@@ -93,7 +94,7 @@ function calcHeatmap(logs) {
     const day = log.date.split('T')[0];
     try {
       const sets = JSON.parse(log.sets_data || '[]');
-      sets.forEach(s => { if (s.kg && s.reps) volByDay[day] = (volByDay[day] || 0) + parseFloat(s.kg) * parseFloat(s.reps); });
+      sets.forEach(s => { const v = setVolume(s, log.exName); if (v) volByDay[day] = (volByDay[day] || 0) + v; });
     } catch (e) {
       captureError(e, { screen: 'progress', action: 'parse-sets' });
     }
@@ -127,7 +128,7 @@ function calcTotalVolume(logs) {
   logs.forEach(log => {
     try {
       const sets = JSON.parse(log.sets_data || '[]');
-      sets.forEach(s => { if (s.kg && s.reps) total += parseFloat(s.kg) * parseFloat(s.reps); });
+      sets.forEach(s => { total += setVolume(s, log.exName); });
     } catch (e) {
       captureError(e, { screen: 'progress', action: 'parse-sets' });
     }

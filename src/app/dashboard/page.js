@@ -1,5 +1,6 @@
 'use client';
 import { todayISO, toLocalISO, onDayChange } from '@/lib/day';
+import { setVolume } from '@/lib/sets';
 
 import { useState, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
@@ -7,7 +8,7 @@ import { useMsal, useMounted, useUserId } from '@/lib/me';
 import BottomNav from '@/components/BottomNav';
 import QuoteCard from '@/components/QuoteCard';
 import Reveal from '@/components/Reveal';
-import { trainingLogs, sorenessOn, saveSoreness, SORENESS } from '@/lib/runs';
+import { trainingLogs, sorenessOn, saveSoreness, SORENESS, readLogs } from '@/lib/runs';
 import { chip as chipStyle } from '@/lib/ui';
 import { readiness as readinessOf, goalCheck } from '@/lib/gymDaddy';
 import GymDaddyCard from '@/components/GymDaddyCard';
@@ -98,7 +99,7 @@ function logSets(log) {
 
 function logVolume(log) {
   return logSets(log).reduce(
-    (s, set) => s + (parseFloat(set.kg) || 0) * (parseInt(set.reps) || 0), 0
+    (s, set) => s + setVolume(set, log.exName), 0
   );
 }
 
@@ -315,7 +316,8 @@ export default function DashboardPage() {
     try {
       const key = process.env.NEXT_PUBLIC_API_KEY || '';
 
-      const logs = await getJson(`${API}/gymLogs?userId=${uid}`, key, 'gymLogs');
+      const sent = await getJson(`${API}/gymLogs?userId=${uid}`, key, 'gymLogs');
+      const logs = sent && readLogs(sent); // null = couldn't load
       const allLogs = trainingLogs(logs); // skipped days are not training
       setWeekLogs(Array.isArray(logs) ? logs : []);
 
@@ -558,7 +560,9 @@ export default function DashboardPage() {
   // Nothing published for today? Fall back to the 5-day plan's session, so a
   // weekday is never a blank "Rest day"; Start publishes it (Dec 2026).
   const weekPlanned = publishedToday ? null : todayRolled;
-  const effPlan       = publishedToday || (weekPlanned && !weekPlanned.rest
+  // Until the workouts are in, any session shown would be a guess.
+  const waiting = loading && !weekLogs;
+  const effPlan       = waiting ? null : publishedToday || (weekPlanned && !weekPlanned.rest
     ? { name: `${weekPlanned.name} Day`, focus: weekPlanned.focus, exercises: weekPlanned.exercises, fromWeekPlan: true }
     : null);                                                           // today's session (or none)
   const stalePlan     = todayPlan && !planIsToday ? todayPlan : null; // exists but not for today
@@ -571,7 +575,7 @@ export default function DashboardPage() {
   // (push.webp, pull.webp, legs.webp ...), otherwise the default. A missing
   // file falls back once to the default, then to no image at all.
   // First word solid, the rest outlined on the line below: PUSH / DAY.
-  const megaWords = (sessionName || (needsPlan ? 'Your plan' : stalePlan && !base.custom ? 'No session' : 'Rest day')).trim().split(/\s+/);
+  const megaWords = (sessionName || (waiting ? 'Loading' : needsPlan ? 'Your plan' : stalePlan && !base.custom ? 'No session' : 'Rest day')).trim().split(/\s+/);
   const megaFirst = megaWords.length > 1 ? megaWords[0] : `${megaWords[0]}.`;
   const megaRest = megaWords.length > 1 ? `${megaWords.slice(1).join(' ')}.` : '';
   // No picture yet (Shameel, Nov 2026). Flip HERO_IMAGES_ON to true once real
@@ -724,7 +728,7 @@ export default function DashboardPage() {
           ) : (
             <div style={{ padding: '0 20px 20px' }}>
               <div style={{ background: 'rgba(255,255,255,0.10)', borderRadius: 14, padding: 14, textAlign: 'center', color: 'rgba(255,255,255,0.75)', fontSize: 13, fontWeight: 600, lineHeight: 1.5 }}>
-                {needsPlan ? 'Pick your training days and exercises. It takes a couple of minutes.' : base.custom ? 'Nothing planned today. Rest up.' : stalePlan ? 'No session set for today yet — check the Train tab or ask your coach.' : 'No session assigned yet'}
+                {waiting ? 'Checking what you have done so far.' : needsPlan ? 'Pick your training days and exercises. It takes a couple of minutes.' : base.custom ? 'Nothing planned today. Rest up.' : stalePlan ? 'No session set for today yet — check the Train tab or ask your coach.' : 'No session assigned yet'}
               </div>
               {needsPlan && (
                 <button onClick={() => router.push('/plan?edit=1')} className="gd-slant" style={{

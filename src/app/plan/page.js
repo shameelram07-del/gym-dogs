@@ -23,7 +23,7 @@ import { sessionFromLogs } from '@/lib/myPlan';
 import MyPlanEditor from '@/components/MyPlanEditor';
 import {
   isRunLog, runFromLog, parseRunTime, fmtTime, fmtPace, saveRun, skipRun, clearRun, setGymSkipped,
-  runStateOn, gymSkippedOn, trainingLogs,
+  runStateOn, gymSkippedOn, trainingLogs, readLogs,
 } from '@/lib/runs';
 
 const API = 'https://gymdogs-api-g9d0gve4angygdcj.newzealandnorth-01.azurewebsites.net/api';
@@ -65,7 +65,10 @@ function PlanScreen() {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
   // /plan?edit=1 (Make my plan on Home, end of setup) opens the editor straight away.
-  const wantsEdit = useSearchParams().has('edit');
+  const params = useSearchParams();
+  const wantsEdit = params.has('edit');
+  const wantsCheck = params.has('check');
+  const [rawLogs, setRawLogs] = useState([]);
   const [editing, setEditing] = useState(wantsEdit);
   const [sheet, setSheet] = useState(false);
   const [starting, setStarting] = useState(false);
@@ -84,12 +87,14 @@ function PlanScreen() {
     setLoadError('');
     try {
       const [lr, pr] = await Promise.all([
-        fetch(`${API}/gymLogs?userId=${userId}`, { headers: { 'x-functions-key': LOGS_KEY || '' } }),
-        hasBuiltInPlan(userId) ? fetch(`${API}/workoutPlans?userId=${userId}`, { headers: { 'x-functions-key': PLANS_KEY || '' } }) : null,
+        fetch(`${API}/gymLogs?userId=${userId}`, { headers: { 'x-functions-key': LOGS_KEY || '' }, cache: 'no-store', signal: AbortSignal.timeout(25000) }),
+        hasBuiltInPlan(userId) ? fetch(`${API}/workoutPlans?userId=${userId}`, { headers: { 'x-functions-key': PLANS_KEY || '' }, cache: 'no-store', signal: AbortSignal.timeout(25000) }) : null,
       ]);
       if (!lr.ok) throw new Error(`gymLogs ${lr.status}`);
-      const l = await lr.json();
-      setLogs(Array.isArray(l) ? l : []);
+      const sent = await lr.json();
+      setRawLogs(Array.isArray(sent) ? sent : []);
+      const l = readLogs(sent);
+      setLogs(l);
       if (!pr) setActivePlan(sessionFromLogs(l));
       else if (pr.ok) setActivePlan(pickPlan(await pr.json()));
       else if (pr.status !== 404) captureError(new Error(`workoutPlans ${pr.status}`), { screen: 'plan', action: 'load-plan' });
@@ -194,7 +199,9 @@ function PlanScreen() {
 
   // What the card shows: the session picked instead, if there is one.
   const shown = (swappedTo && week.find((d) => d.name === swappedTo && d.status === 'planned')) || today;
-  const word = noPlan ? 'Your plan.' : today.rest ? 'Rest.' : `${shown.name}.`;
+  // Until the workouts are in, any session shown would be a guess.
+  const waiting = loading && !logs.length;
+  const word = waiting ? 'Loading.' : noPlan ? 'Your plan.' : today.rest ? 'Rest.' : `${shown.name}.`;
 
   return (
     <div style={{ minHeight: '100dvh', background: 'var(--bg)', color: 'var(--ink)', paddingBottom: 120 }}>
@@ -236,7 +243,9 @@ function PlanScreen() {
             })}
           </h2>
 
-          {noPlan ? (
+          {waiting ? (
+            <p style={{ margin: 0, fontSize: 15, lineHeight: 1.5, color: 'var(--ink-2)' }}>Checking what you&rsquo;ve done so far. This can take a few seconds.</p>
+          ) : noPlan ? (
             <>
               <p style={{ margin: 0, fontSize: 15, lineHeight: 1.5, color: 'var(--ink-2)' }}>{loading ? 'Loading…' : 'You haven\u2019t made a plan yet. Pick your training days, then the exercises for each one.'}</p>
               {!loading && !loadError && (
@@ -304,6 +313,7 @@ function PlanScreen() {
         </div>
 
         {/* ── THE WEEK ── */}
+        {!waiting && <>
         <p style={{ ...eyebrow, letterSpacing: '0.14em', marginTop: 4 }}>This week</p>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: -8 }}>
           {week.map((d, i) => {
@@ -338,6 +348,7 @@ function PlanScreen() {
             No days left this week for {week.dropped.join(' and ')}. Next week starts fresh on Monday.
           </p>
         )}
+        </>}
         <button onClick={() => router.push('/history')} style={{ ...linkBtn, alignSelf: 'flex-start', marginTop: -8, padding: 0, color: 'var(--ink)' }}>
           All past workouts &rsaquo;
         </button>
@@ -393,7 +404,22 @@ function PlanScreen() {
       })()}
       {sheet && <RunSheet userId={userId} date={day} existing={todayRun} skipped={todayRunSkipped} best3k={best3k} onClose={() => setSheet(false)} onSaved={() => { setSheet(false); load(); }} />}
       {editing && own && !loading && !loadError && <MyPlanEditor userId={userId} logs={logs} onClose={() => setEditing(false)} onSaved={() => { setEditing(false); load(); }} />}
+      {wantsCheck && <DataCheck logs={rawLogs} plan={activePlan} />}
       <BottomNav />
+    </div>
+  );
+}
+
+// /plan?check=1: the newest workouts exactly as the server sent them. For finding
+// out why Plan and the server disagree; nothing links to it.
+function DataCheck({ logs, plan }) {
+  const rows = logs.filter((l) => l && l.planId !== 'run').slice().sort((a, b) => (String(a.date) < String(b.date) ? 1 : -1)).slice(0, 12);
+  const line = { margin: 0, fontSize: 12, lineHeight: 1.5, color: 'var(--ink)', overflowWrap: 'anywhere' };
+  return (
+    <div style={{ ...card, margin: '20px 20px 0', padding: 16, display: 'flex', flexDirection: 'column', gap: 8 }}>
+      <p style={eyebrow}>Data check &middot; {logs.length} entries</p>
+      <p style={line}>Session: {plan ? `${plan.name} | ${plan.date} | ${plan.id}` : 'none'}</p>
+      {rows.map((l, i) => <p key={i} style={line}>{String(l.date)} | {l.planName || 'no name'} | {l.exName} | {l.planId}</p>)}
     </div>
   );
 }

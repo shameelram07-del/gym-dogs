@@ -1,5 +1,6 @@
 'use client';
 import { todayISO, toLocalISO } from '@/lib/day';
+import { setVolume, setText, hasAnything } from '@/lib/sets';
 
 import { useState, useEffect, useMemo, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -27,8 +28,8 @@ function setsOf(sets_data) {
     return [];
   }
 }
-function volumeOf(sets_data) {
-  return setsOf(sets_data).reduce((s, x) => s + (parseFloat(x.kg) || 0) * (parseInt(x.reps) || 0), 0);
+function volumeOf(sets_data, name) {
+  return setsOf(sets_data).reduce((s, x) => s + setVolume(x, name), 0);
 }
 function fmtKg(v) {
   return v >= 1000 ? `${(v / 1000).toFixed(1)}k` : `${Math.round(v)}`;
@@ -75,7 +76,7 @@ function History() {
     logs.forEach(l => {
       const iso = String(l.date).split('T')[0];
       if (!m[iso]) m[iso] = { vol: 0, plan: '', exercises: [] };
-      m[iso].vol += volumeOf(l.sets_data);
+      m[iso].vol += volumeOf(l.sets_data, l.exName);
       m[iso].exercises.push({ name: l.exName || 'Exercise', sets: setsOf(l.sets_data) });
       if (l.planName) m[iso].plan = l.planName;
     });
@@ -190,7 +191,7 @@ function History() {
               </div>
 
               {sel.exercises.map((ex, i) => {
-                const done = ex.sets.filter(s => s.kg || s.reps);
+                const done = ex.sets.filter(hasAnything);
                 return (
                   <div key={i} style={{ background: 'var(--card)', border: '1px solid var(--line)', borderRadius: CARD_R, padding: 16 }}>
                     <p className="gd-disp" style={{ margin: '0 0 10px', fontSize: 15, fontWeight: 700 }}>{ex.name}</p>
@@ -201,9 +202,7 @@ function History() {
                         {done.map((s, j) => (
                           <div key={j} style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 13 }}>
                             <span style={{ width: 20, height: 20, borderRadius: '50%', background: 'var(--soft)', color: 'var(--ink-3)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 11, fontWeight: 700, flexShrink: 0 }}>{j + 1}</span>
-                            <span style={{ fontWeight: 700 }}>{s.kg || '—'} kg</span>
-                            <span style={{ color: 'var(--ink-3)' }}>×</span>
-                            <span style={{ fontWeight: 700 }}>{s.reps || '—'} reps</span>
+                            <span style={{ fontWeight: 700 }}>{setText(s, ex.name)}</span>
                           </div>
                         ))}
                       </div>

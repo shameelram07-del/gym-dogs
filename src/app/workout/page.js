@@ -12,8 +12,10 @@ import { captureError, breadcrumb } from '@/lib/monitoring';
 import { eyebrow } from '@/lib/ui';
 import { hasBuiltInPlan, personKey, coachContext } from '@/lib/people';
 import { fetchSession } from '@/lib/myPlan';
+import SetRows from '@/components/SetRows';
+import { trackingOf, isTimed, isLogged, hasAnything, setVolume, setTopKg, setText, targetText } from '@/lib/sets';
 import { pickPlan } from '@/lib/plan';
-import { trainingLogs, sorenessOn } from '@/lib/runs';
+import { trainingLogs, readLogs, sorenessOn } from '@/lib/runs';
 import { readiness as readinessOf, goalCheck, liveComment, finishContext } from '@/lib/gymDaddy';
 import GymDaddyCard from '@/components/GymDaddyCard';
 import { ExercisePhoto, ExerciseMedia } from '@/components/ExerciseArt';
@@ -31,19 +33,7 @@ const PROFILES_KEY = process.env.NEXT_PUBLIC_PROFILES_API_KEY;
 
 const CARD_R = 26;
 
-/**
- * Has this set actually been done?
- *
- * Reps entered, or ticked off. **Not kg** — progressive overload pre-fills last
- * session's weight into rows nobody has touched, so `s.kg` is true on sets that
- * were never performed. Autosave has always used this rule (a pre-filled weight
- * alone must not create a session); the feed post did not, and announced "7 sets"
- * for a session with 4 logged and 3 pre-filled.
- *
- * Volume is immune — kg × 0 reps is 0 — which is why only the count was wrong.
- */
 const isGuid = (s) => !!s && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(s).trim());
-const isLogged = (s) => !!((s.reps && String(s.reps).trim()) || s.done);
 
 // Count-up number for the celebration screen — mockup port.
 function CountNum({ value, decimals = 0, suffix = '' }) {
@@ -205,8 +195,8 @@ export default function WorkoutPage() {
       try {
         const res = await fetch(`${API_URL}?userId=${userId}`, { headers: { 'x-functions-key': API_KEY } });
         if (!res.ok) throw new Error(`gymLogs history failed (${res.status})`);
-        const raw = await res.json();
-        setSoreToday(sorenessOn(Array.isArray(raw) ? raw : [], todayISO()));
+        const raw = readLogs(await res.json());
+        setSoreToday(sorenessOn(raw, todayISO()));
         setHistory(trainingLogs(raw));
       } catch (e) {
         captureError(e, { screen: 'workout', action: 'load-history', endpoint: 'gymLogs' });
@@ -335,11 +325,13 @@ export default function WorkoutPage() {
         const next = { ...prev };
         exercisesRef.current.forEach((ex, idx) => {
           const lastSets = results[ex?.name];
-          if (!next[idx] || !Array.isArray(lastSets) || !lastSets.length) return;
+          if (!next[idx] || !Array.isArray(lastSets) || !lastSets.length || isTimed(ex.name)) return;
+          const arms = trackingOf(ex.name) === 'arms';
           next[idx] = next[idx].map((s, i) => {
-            if (s.kg) return s;
-            const src = lastSets[i] || lastSets[lastSets.length - 1];
-            return src && src.kg ? { ...s, kg: String(src.kg) } : s;
+            const src = lastSets[i] || lastSets[lastSets.length - 1] || {};
+            const kg = s.kg || (src.kg ? String(src.kg) : '');
+            if (!arms) return kg === s.kg ? s : { ...s, kg };
+            return { ...s, kg, kgR: s.kgR || String(src.kgR || src.kg || '') };
           });
         });
         return next;
@@ -432,7 +424,12 @@ export default function WorkoutPage() {
     const updated = [...(logs[exIdx] || [])];
     if (!updated[setIdx]) return;
     const nowDone = !updated[setIdx].done;
-    updated[setIdx] = { ...updated[setIdx], done: nowDone };
+    const row = { ...updated[setIdx], done: nowDone };
+    // One arm at a time: ticking copies the left arm into whatever is blank on the right.
+    if (nowDone && trackingOf(exercises[exIdx]?.name) === 'arms') {
+      row.kgR = row.kgR || row.kg; row.repsR = row.repsR || row.reps;
+    }
+    updated[setIdx] = row;
     const next = { ...logs, [exIdx]: updated };
     setLogs(next);
 
@@ -499,7 +496,7 @@ export default function WorkoutPage() {
     // but "might anything have been saved for it", and the answer has to stay
     // yes for a set that was autosaved and then had its reps cleared. Answering
     // no there would leave the old exercise's volume on the server for good.
-    const hadData = (logs[idx] || []).some(s => s.kg || s.reps || s.done);
+    const hadData = (logs[idx] || []).some(hasAnything);
     setExercises(prev => prev.map((e, i) => (i === idx ? fromLib(libEx) : e)));
     setLogs(prev => ({ ...prev, [idx]: blankSets(libEx.defaultSets) }));
     if (hadData && old?.name && old.name !== libEx.name) postLog(idx, old, []).catch(clearFailed); // clear old exercise's saved volume
@@ -511,7 +508,7 @@ export default function WorkoutPage() {
     const len = exercises.length;
     if (len <= 1) { showToast('Cannot remove the only exercise'); return; }
     const removed = exercises[idx];
-    const hadData = (logs[idx] || []).some(s => s.kg || s.reps || s.done);   // loose on purpose — see swapExercise
+    const hadData = (logs[idx] || []).some(hasAnything);   // loose on purpose — see swapExercise
     setExercises(prev => prev.filter((_, i) => i !== idx));
     setLogs(prev => { const a = asArray(prev, len); a.splice(idx, 1); return reArray(a); });
     setActiveExIdx(a => (a > idx ? a - 1 : Math.min(a, len - 2)));
@@ -519,11 +516,12 @@ export default function WorkoutPage() {
     showToast(`🗑 Removed ${removed?.name || 'exercise'}`);
   };
 
-  const adjustKg = (exIdx, setIdx, delta) => {
+  // field: 'kg', 'kgR' (right arm), or 'reps' for the minutes and seconds buttons.
+  const adjust = (exIdx, setIdx, delta, field = 'kg') => {
     setLogs(prev => {
       const updated = [...prev[exIdx]];
-      const current = parseFloat(updated[setIdx].kg) || 0;
-      updated[setIdx] = { ...updated[setIdx], kg: Math.max(0, current + delta).toString() };
+      const current = parseFloat(updated[setIdx][field]) || 0;
+      updated[setIdx] = { ...updated[setIdx], [field]: Math.max(0, current + delta).toString() };
       return { ...prev, [exIdx]: updated };
     });
   };
@@ -591,8 +589,8 @@ export default function WorkoutPage() {
       // PR detection: today's heaviest set vs last session's, per exercise
       const newPrs = [];
       exercises.forEach((ex, idx) => {
-        const todayMax = Math.max(0, ...(logs[idx] || []).map(s => parseFloat(s.kg) || 0));
-        const prevMax = Math.max(0, ...(lastSession[ex.name] || []).map(s => parseFloat(s.kg) || 0));
+        const todayMax = Math.max(0, ...(logs[idx] || []).map(s => setTopKg(s, ex.name)));
+        const prevMax = Math.max(0, ...(lastSession[ex.name] || []).map(s => setTopKg(s, ex.name)));
         if (prevMax > 0 && todayMax > prevMax) newPrs.push({ name: ex.name, kg: todayMax, prevKg: prevMax });
       });
       setPrs(newPrs);
@@ -602,7 +600,7 @@ export default function WorkoutPage() {
       setShowComplete(true);
 
       const summary = exercises.map((ex, idx) => {
-        const sets = (logs[idx] || []).filter(isLogged).map(s => `${s.kg||'?'}kg x ${s.reps||'?'} reps`).join(', ');
+        const sets = (logs[idx] || []).filter(isLogged).map(s => setText(s, ex.name)).join(', ');
         return sets ? `${ex.name}: ${sets}` : null;
       }).filter(Boolean).join('. ');
       if (summary) getAICoachNote(summary);
@@ -622,13 +620,13 @@ export default function WorkoutPage() {
     // Reads lastSession, NOT logs. This is what came back from the server, so
     // every row in it was really performed — there is no pre-fill to exclude and
     // `isLogged` here would hide a saved set that was ticked without reps.
-    return sets.filter(s => s.kg || s.reps).map(s => `${s.kg||'?'}kg × ${s.reps||'?'}`).join(', ');
+    return sets.filter(hasAnything).map(s => setText(s, exercises[exIdx].name)).join(' · ');
   };
 
   const totalSets = exercises.reduce((sum, _, idx) => sum + (logs[idx]?.length || 0), 0);
   const doneSets = exercises.reduce((sum, _, idx) => sum + (logs[idx]?.filter(s => s.done).length || 0), 0);
-  const totalVolume = exercises.reduce((sum, _, idx) => {
-    return sum + (logs[idx] || []).reduce((s, set) => s + (parseFloat(set.kg) || 0) * (parseInt(set.reps) || 0), 0);
+  const totalVolume = exercises.reduce((sum, ex, idx) => {
+    return sum + (logs[idx] || []).reduce((s, set) => s + setVolume(set, ex.name), 0);
   }, 0);
   const doneExercises = exercises.filter((_, idx) => (logs[idx] || []).every(s => s.done) && (logs[idx] || []).length > 0).length;
   const progressPct = exercises.length ? (doneExercises / exercises.length) * 100 : 0;
@@ -824,7 +822,7 @@ export default function WorkoutPage() {
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <p style={{ margin: 0, fontSize: 15, fontWeight: 700, color: 'var(--ink)' }}>{ex.name}</p>
                     <p style={{ margin: '2px 0 0', fontSize: 12, color: 'var(--ink-3)' }}>
-                      {ex.sets} sets · {ex.reps} reps{ex.block ? ` · Block ${ex.block}` : ''}
+                      {targetText(ex)}{ex.block ? ` · Block ${ex.block}` : ''}
                     </p>
                   </div>
                   <span style={{ color: 'var(--ink-3)', fontSize: 18 }}>›</span>
@@ -870,44 +868,10 @@ export default function WorkoutPage() {
                   </div>
                 )}
 
-                <div style={{ padding: '14px 18px 4px', display: 'grid', gridTemplateColumns: '30px 1fr 1fr 40px', gap: 8 }}>
-                  {['Set', 'Kg', 'Reps', ''].map((h, i) => (
-                    <p key={i} style={{ margin: 0, fontSize: 11, color: 'var(--ink-3)', fontWeight: 700, letterSpacing: '0.06em', textAlign: i === 0 ? 'center' : 'left', textTransform: 'uppercase' }}>{h}</p>
-                  ))}
-                </div>
-
-                <div style={{ padding: '0 18px 8px', display: 'flex', flexDirection: 'column', gap: 8 }}>
-                  {sets.map((set, setIdx) => (
-                    <div key={setIdx} style={{
-                      display: 'grid', gridTemplateColumns: '30px 1fr 1fr 40px', gap: 8, alignItems: 'center',
-                    }}>
-                      <div style={{ fontSize: 14, fontWeight: 700, color: 'var(--ink-3)', textAlign: 'center' }}>{setIdx + 1}</div>
-
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 0, background: set.done ? 'var(--accent-tint)' : 'var(--soft)', borderRadius: 10, padding: '0 2px', minHeight: 44 }}>
-                        <button onClick={() => adjustKg(idx, setIdx, -2.5)} aria-label="Decrease weight by 2.5 kg" style={{ background: 'none', border: 'none', color: 'var(--ink-2)', fontSize: 20, cursor: 'pointer', padding: 0, lineHeight: 1, width: 32, height: 44, flexShrink: 0 }}>−</button>
-                        <input type="number" inputMode="decimal" value={set.kg} onChange={(e) => updateSet(idx, setIdx, 'kg', e.target.value)}
-                          style={{ flex: 1, background: 'none', border: 'none', color: set.done ? 'var(--accent-strong)' : 'var(--ink)', fontSize: 16, fontWeight: 700, textAlign: 'center', outline: 'none', width: '100%', minWidth: 0 }}
-                          placeholder="0" />
-                        <button onClick={() => adjustKg(idx, setIdx, 2.5)} aria-label="Increase weight by 2.5 kg" style={{ background: 'none', border: 'none', color: 'var(--ink-2)', fontSize: 20, cursor: 'pointer', padding: 0, lineHeight: 1, width: 32, height: 44, flexShrink: 0 }}>+</button>
-                      </div>
-
-                      <div style={{ background: set.done ? 'var(--accent-tint)' : 'var(--soft)', borderRadius: 10, padding: '0 8px', minHeight: 44, display: 'flex', alignItems: 'center' }}>
-                        <input type="number" inputMode="numeric" value={set.reps} onChange={(e) => updateSet(idx, setIdx, 'reps', e.target.value)}
-                          style={{ width: '100%', background: 'none', border: 'none', color: set.done ? 'var(--accent-strong)' : 'var(--ink)', fontSize: 16, fontWeight: 700, textAlign: 'center', outline: 'none' }}
-                          placeholder="0" />
-                      </div>
-
-                      <button onClick={() => toggleDone(idx, setIdx)} aria-label="mark set done" style={{
-                        width: 34, height: 34, borderRadius: '50%', border: `2px solid ${set.done ? 'var(--accent)' : 'var(--line)'}`,
-                        background: set.done ? 'var(--accent)' : 'transparent',
-                        color: set.done ? 'var(--on-accent)' : 'transparent', fontSize: 15, cursor: 'pointer',
-                        display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto',
-                        boxShadow: set.done ? '0 0 12px var(--accent-glow)' : 'none',
-                        animation: set.done ? 'gdPop 0.45s cubic-bezier(0.34, 1.56, 0.64, 1)' : 'none',
-                      }}>✓</button>
-                    </div>
-                  ))}
-                </div>
+                <SetRows kind={trackingOf(ex.name)} sets={sets}
+                  onChange={(setIdx, field, v) => updateSet(idx, setIdx, field, v)}
+                  onStep={(setIdx, delta, field) => adjust(idx, setIdx, delta, field)}
+                  onDone={(setIdx) => toggleDone(idx, setIdx)} />
 
                 <div style={{ display: 'flex', gap: 8, margin: '6px 18px 16px' }}>
                   <button onClick={() => addSet(idx)} style={{

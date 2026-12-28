@@ -11,6 +11,7 @@
 
 import { isRunLog, isSkipLog, isCheckinLog, runFromLog, fmtPace } from '@/lib/runs';
 import { weightTrend } from '@/lib/nutrition';
+import { trackingOf, isTimed, isLogged, setVolume } from '@/lib/sets';
 
 // ── dates (local, noon-anchored so no time zone can tip a day over) ──
 const at = (iso) => new Date(iso + 'T12:00:00');
@@ -21,13 +22,16 @@ const daysBetween = (a, b) => Math.round((at(b) - at(a)) / 86400000);
 const setsOf = (log) => { try { const s = JSON.parse(log.sets_data || '[]'); return Array.isArray(s) ? s : []; } catch (e) { return []; } };
 const num = (v) => { const n = parseFloat(v); return isFinite(n) ? n : 0; };
 const isGym = (l) => l && l.date && !isRunLog(l) && !isSkipLog(l) && !isCheckinLog(l);
-const doneSets = (log) => setsOf(log).filter((s) => s && (s.done || num(s.reps) > 0)).length;
+const doneSets = (log) => setsOf(log).filter(isLogged).length;
 // Epley estimate of a one-rep max: compares 60 kg x 10 against 65 kg x 6 fairly.
 const e1rm = (kg, reps) => (kg > 0 && reps > 0 ? kg * (1 + reps / 30) : 0);
 const topSet = (sets) => (sets || []).reduce((best, s) => {
-  const kg = num(s && s.kg); const reps = num(s && s.reps);
-  const e = e1rm(kg, reps);
-  return e > best.e ? { kg, reps, e } : best;
+  // Either arm can hold the best effort; kg is always per arm.
+  for (const [k, r] of [[s?.kg, s?.reps], [s?.kgR, s?.repsR]]) {
+    const kg = num(k); const reps = num(r); const e = e1rm(kg, reps);
+    if (e > best.e) best = { kg, reps, e };
+  }
+  return best;
 }, { kg: 0, reps: 0, e: 0 });
 const kgStr = (n) => `${Math.round(n * 10) / 10} kg`;
 
@@ -107,7 +111,7 @@ function liftHistory(logs) {
   const by = {};
   (Array.isArray(logs) ? logs : []).filter(isGym).forEach((l) => {
     const t = topSet(setsOf(l));
-    if (!t.e) return;
+    if (!t.e || isTimed(l.exName)) return;
     const k = l.exName;
     by[k] = by[k] || {};
     if (!by[k][l.date] || t.e > by[k][l.date].e) by[k][l.date] = { date: l.date, ...t };
@@ -205,8 +209,8 @@ export function liveComment({ exercises, logs, lastSession, activeIdx, ready }) 
   const last = lastSession || {};
   const total = ex.reduce((a, _, i) => a + ((L[i] || []).length), 0);
   const done = ex.reduce((a, _, i) => a + ((L[i] || []).filter((s) => s && s.done).length), 0);
-  const volume = ex.reduce((a, _, i) => a + (L[i] || []).filter((s) => s && s.done)
-    .reduce((v, s) => v + num(s.kg) * num(s.reps), 0), 0);
+  const volume = ex.reduce((a, e, i) => a + (L[i] || []).filter((s) => s && s.done)
+    .reduce((v, s) => v + setVolume(s, e.name), 0), 0);
   const progress = total ? `${done} of ${total} sets` : '';
   const vol = volume > 0 ? ` · ${Math.round(volume).toLocaleString('en-NZ')} kg moved` : '';
 
@@ -227,6 +231,24 @@ export function liveComment({ exercises, logs, lastSession, activeIdx, ready }) 
   const prev = last[cur.name] || [];
   const ticked = sets.map((s, n) => ({ ...s, n })).filter((s) => s && s.done);
 
+  // Cardio and holds: time against time.
+  if (isTimed(cur.name)) {
+    const unit = trackingOf(cur.name) === 'mins' ? 'min' : 'sec';
+    const best = Math.max(0, ...prev.map((s) => num(s && s.reps)));
+    const now = ticked[ticked.length - 1];
+    const rest = [progress && `${progress}${vol}.`].filter(Boolean).join('');
+    if (!now) {
+      return { headline: `Next: ${cur.name}.`, detail: `${best ? `Last time ${best} ${unit}. Match it or go a little longer.` : `Aim for ${cur.reps}. Put in your ${unit === 'min' ? 'minutes' : 'seconds'} when you finish.`} ${rest}`.trim() };
+    }
+    const t = num(now.reps);
+    const more = i + 1 < ex.length && ticked.length === sets.length ? `Next up: ${ex[i + 1].name}. ` : '';
+    return {
+      headline: !t ? `Ticked. Add your ${unit === 'min' ? 'minutes' : 'seconds'} so I can track it.`
+        : best && t > best ? `${t} ${unit} on ${cur.name}, up ${Math.round((t - best) * 10) / 10} on last time.` : `${t} ${unit} on ${cur.name}. Done.`,
+      detail: `${more}${rest}`,
+    };
+  }
+
   // Nothing ticked yet on this exercise: set the target.
   if (!ticked.length) {
     const t = topSet(prev);
@@ -243,8 +265,10 @@ export function liveComment({ exercises, logs, lastSession, activeIdx, ready }) 
 
   // The latest ticked set on this exercise vs the same set last time.
   const s = ticked[ticked.length - 1];
-  const kg = num(s.kg); const reps = num(s.reps);
-  const was = prev[s.n] || prev[prev.length - 1];
+  // One arm at a time: judge the stronger arm against the stronger arm last time.
+  const side = (x) => (x && trackingOf(cur.name) === 'arms' && topSet([x]).e ? topSet([x]) : x);
+  const kg = num(side(s).kg); const reps = num(side(s).reps);
+  const was = side(prev[s.n] || prev[prev.length - 1]);
   let headline;
   if (!kg && !reps) headline = `Set ${s.n + 1} ticked. Add kg and reps so I can track it.`;
   else if (!was || !(num(was.kg) || num(was.reps))) headline = `${kgStr(kg)} x ${reps} on ${cur.name}. Baseline set.`;

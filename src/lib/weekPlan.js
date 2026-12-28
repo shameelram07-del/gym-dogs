@@ -128,14 +128,17 @@ export function planForDate(iso) {
 }
 
 /** A later session the person picked to do today instead (Plan, "Do Legs today"). */
-export const isSwap = (plan) => /^week-.*-swap$/.test(String(plan?.id || ''));
+// Read from the notes as well as the id, in case the server gives the session its own id.
+const SWAP_NOTE = 'Picked for today in place of the planned session.';
+export const isSwap = (plan) => /^week-.*-swap$/.test(String(plan?.id || '')) || String(plan?.notes || '').startsWith(SWAP_NOTE);
+const isWeekSession = (plan) => String(plan?.id || '').startsWith('week-') || /^From your (5-day )?plan\./.test(String(plan?.notes || '')) || isSwap(plan);
 
 /**
  * A session published earlier from the week plan that no longer matches the
  * day's plan (the day was swapped after Start was pressed). Treat it as stale.
  */
 export function isStaleWeekPublish(plan, iso, expected) {
-  if (!plan || !String(plan.id || '').startsWith('week-')) return false;
+  if (!plan || !isWeekSession(plan)) return false;
   const p = expected || planForDate(iso);
   // Their own plan was edited after Start, before anything was logged.
   if (p.planAt && p.status === 'today' && plan.planAt !== p.planAt) return true;
@@ -352,7 +355,7 @@ export async function publishToday(userId, session, { swap = false } = {}) {
   const now = new Date();
   const plan = {
     id: `week-${todayISO()}${p.planAt ? `-${p.planAt}` : ''}${swap ? '-swap' : ''}`, name: `${p.name} Day`, tag: 'STRENGTH', focus: p.focus, date: todayISO(),
-    notes: p.run ? `From your 5-day plan. Morning run first: 3 km, ${p.run.toLowerCase()}.` : 'From your plan.',
+    notes: swap ? SWAP_NOTE : p.run ? `From your 5-day plan. Morning run first: 3 km, ${p.run.toLowerCase()}.` : 'From your plan.',
     exercises: p.exercises, planAt: p.planAt, isActive: true, assignedTo: [], coachId: userId, createdAt: now.toISOString(),
   };
   if (!hasBuiltInPlan(userId)) { await saveSession(userId, plan); return plan; }

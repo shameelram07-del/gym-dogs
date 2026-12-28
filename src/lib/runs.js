@@ -3,6 +3,8 @@
 // A run day therefore counts toward the streak and History like any session,
 // and adds no lifting volume (no kg x reps).
 
+import { toLocalISO } from '@/lib/day';
+
 const API = 'https://gymdogs-api-g9d0gve4angygdcj.newzealandnorth-01.azurewebsites.net/api/gymLogs';
 const KEY = process.env.NEXT_PUBLIC_API_KEY;
 export const RUN_PLAN_ID = 'run';
@@ -52,13 +54,28 @@ export function sorenessOn(logs, date) {
   return SORENESS.some(([k]) => k === v) ? v : null;
 }
 
+// The server may send a log's date with a time on it ("2026-12-28T00:00:00").
+// Compared as it came, no log matched any day, and Plan said 0 of 5 with a
+// finished session on the server (28 Dec 2026). Midnight is a plain calendar
+// date; any other time is a moment, so it becomes the local day it fell on.
+function dayOf(date) {
+  const s = String(date || '');
+  if (s.length <= 10) return s;
+  if (/^\d{4}-\d\d-\d\d[T ]00:00(:00(\.0+)?)?(Z|[+]00:?00)?$/.test(s)) return s.slice(0, 10);
+  const d = new Date(s);
+  return Number.isNaN(d.getTime()) ? s.slice(0, 10) : toLocalISO(d);
+}
+
+/** What the gymLogs API sent, as a list with plain YYYY-MM-DD dates. Use on every raw reply. */
+export const readLogs = (data) => (Array.isArray(data) ? data : []).filter(Boolean).map((l) => (l.date ? { ...l, date: dayOf(l.date) } : l));
+
 /**
  * Only the logs that are real training: drops skip records, and every run
  * entry for a day except its newest, and that one too if it was skipped or
  * undone. Streaks, History, Progress and Profile all count from this.
  */
 export function trainingLogs(logs) {
-  const list = Array.isArray(logs) ? logs : [];
+  const list = readLogs(logs);
   const keepRun = new Set();
   const dates = [...new Set(list.filter(isRunLog).map((l) => l.date))];
   for (const d of dates) {

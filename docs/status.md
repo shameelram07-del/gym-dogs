@@ -980,3 +980,14 @@ Still needed: frontend push (docs only, nothing user-facing)
     (`sessionNames` in `weekPlan.js`), e.g. a coach-built "Upper Body".
 - Plan: open a later day and tap "Do Legs today". The rest of the week moves along once a set is logged.
   Stored as a published session with id `week-<date>-swap`; "Do Push instead" undoes it.
+
+## 2026-12-28 (evening) — Plan ignored logged workouts; cardio by time; per-arm sets
+- Plan showed Push and 0 of 5 with a Legs session logged. Reproduced exactly by having the test server send
+  dates with a time on them and its own session ids. The server's real replies are still unseen from here.
+  - `readLogs()` in `runs.js` turns every reply into plain local dates. Use it on any raw gymLogs reply.
+  - A swapped session is recognised from its notes as well as its id.
+  - Plan and Home show Loading, not a guessed session, until the workouts arrive.
+  - `/plan?check=1` lists the newest entries exactly as the server sent them.
+- `src/lib/sets.js` is the one place that knows how a set is logged and read; `SetRows` draws the inputs.
+  Cardio = minutes, planks = seconds (both kept in `reps`). One-arm lifts = kg and reps for L and R
+  (`kgR`, `repsR`); ticking copies L into a blank R. Volume adds both arms; bests are per arm.
