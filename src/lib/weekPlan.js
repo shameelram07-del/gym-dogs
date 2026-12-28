@@ -22,6 +22,9 @@ const PLANS_KEY = process.env.NEXT_PUBLIC_PLANS_API_KEY;
 // name, or [name, reps] when it needs different reps from the slot default.
 // Week A (from 21 Dec 2026) is the original plan, so nothing already logged moves.
 //
+// 28 Dec 2026: week C's Legs and Hams + Core were nearly week A again; now they differ.
+// Only two back-safe calf raises and leg curls exist, so those change reps instead.
+//
 // BACK-SAFE (Shameel: L4/L5 disc problems). No deadlifts or RDLs, no bar or pads
 // on the shoulders (squats, standing calf raise), no loaded spinal bending or
 // twisting (crunch machines, ab twist, woodchop, side bend, ab wheel, back
@@ -50,12 +53,12 @@ const WEEK = {
     [['Dumbbell Lateral Raise', 'Cable Lateral Raise', 'Machine Lateral Raise'], 2, '15'],
   ] },
   3: { name: 'Legs', focus: 'Quads, glutes', run: 'Easy pace', rows: [
-    [['Angled Leg Press', 'Belt Squat', ['Angled Leg Press', '12-15']], 4, '10'],
-    [['Belt Squat', ['Bulgarian Split Squat', '10 each leg'], ['Belt Squat', '12']], 3, '10'],
-    [['Glute Coaster', ['Plate-Loaded Glute Drive', '10'], 'Dumbbell Walking Lunges'], 3, '12 each leg'],
-    [['Plate-Loaded Leg Extension', 'Plate-Loaded Leg Extension', 'Plate-Loaded Leg Extension'], 3, '12-15'],
-    [['Machine Hip Abduction', ['Cable Kickback', '12 each leg'], 'Machine Hip Abduction'], 3, '15'],
-    [['Seated Calf Raise (Machine)', 'Calf Raise on Leg Press', 'Seated Calf Raise (Machine)'], 3, '15'],
+    [['Angled Leg Press', 'Belt Squat', ['Bulgarian Split Squat', '10 each leg']], 4, '10'],
+    [['Belt Squat', ['Bulgarian Split Squat', '10 each leg'], ['Angled Leg Press', '12-15']], 3, '10'],
+    [['Glute Coaster', ['Plate-Loaded Glute Drive', '10'], ['Total Glute', '10-12']], 3, '12 each leg'],
+    [['Plate-Loaded Leg Extension', 'Plate-Loaded Leg Extension', 'Machine Leg Extension'], 3, '12-15'],
+    [['Machine Hip Abduction', ['Cable Kickback', '12 each leg'], 'Machine Hip Adduction'], 3, '15'],
+    [['Seated Calf Raise (Machine)', 'Calf Raise on Leg Press', ['Seated Calf Raise (Machine)', '10-12']], 3, '15'],
   ] },
   4: { name: 'Upper', focus: 'Lighter push and pull', run: 'With 4 x 20 s faster bursts', rows: [
     [['Incline Dumbbell Press', 'Plate-Loaded Incline Chest Press', 'Incline Barbell Bench Press'], 4, '10'],
@@ -67,12 +70,12 @@ const WEEK = {
     [['Machine Lateral Raise', 'Cable Lateral Raise', 'Dumbbell Lateral Raise'], 2, '15'],
   ] },
   5: { name: 'Hams + Core', focus: 'Hamstrings, glutes, back-safe core', run: 'Easy pace', rows: [
-    [['Total Glute', ['Plate-Loaded Glute Drive', '10'], 'Total Glute'], 3, '10'],
-    [[['Nordic Curl', '4-6'], ['Machine Hip Abduction', '15'], ['Nordic Curl', '4-6']], 3, '10'],
-    [['Plate-Loaded Leg Curl', 'Seated Leg Curl (Machine)', 'Plate-Loaded Leg Curl'], 3, '10-12'],
-    [[['Plank', '45 sec'], ['Dead Bug', '8 each side'], ['Plank', '60 sec']], 3, '45 sec'],
+    [['Total Glute', ['Plate-Loaded Glute Drive', '10'], ['Glute Coaster', '12 each leg']], 3, '10'],
+    [[['Nordic Curl', '4-6'], ['Machine Hip Abduction', '15'], ['Cable Kickback', '12 each leg']], 3, '10'],
+    [['Plate-Loaded Leg Curl', 'Seated Leg Curl (Machine)', ['Plate-Loaded Leg Curl', '12-15']], 3, '10-12'],
+    [[['Plank', '45 sec'], ['Dead Bug', '8 each side'], ['Bird Dog', '8 each side']], 3, '45 sec'],
     [['Pallof Press (Cable)', ['Bird Dog', '8 each side'], 'Pallof Press (Cable)'], 3, '10 each side'],
-    [['Side Plank', 'Side Plank', 'Side Plank'], 2, '30 sec each side'],
+    [['Side Plank', 'Side Plank', ['Plank', '60 sec']], 2, '30 sec each side'],
     [['Machine Lateral Raise', 'Dumbbell Lateral Raise', 'Cable Lateral Raise'], 2, '15'],
   ] },
 };

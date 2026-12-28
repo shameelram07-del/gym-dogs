@@ -995,3 +995,7 @@ Still needed: frontend push (docs only, nothing user-facing)
 ## 2026-12-28 (night) — 31 more exercise videos, 25 more pictures
 - From Shameel's all-videos.zip, converted to 960x540 like the rest. New pictures are first frames.
 - rear-delt-fly-cable: picture only. In the video the arms never move in; see `docs/art-next.md`.
+
+## 2026-12-28 (late) — Week C no longer copies week A
+- Legs and Hams + Core had 11 of 13 exercises the same in weeks A and C; now 5. Week C reworked; A and B unchanged.
+- Still no 11 pm job. The app only re-plans when it is opened; a nightly message needs the backend.
