@@ -472,7 +472,8 @@ export default function DashboardPage() {
   const yesterdayStr = toLocalISO(new Date(rvNow.getFullYear(), rvNow.getMonth(), rvNow.getDate() - 1));
   const lsKey = (k) => personKey(k, userId);
   const lsGet = (k) => { try { return localStorage.getItem(lsKey(k)); } catch (e) { return null; } };
-  const reviewDate = !mounted || !gdBase || !weekLogs ? null
+  // Nothing logged ever = a new person: there is no day to review yet.
+  const reviewDate = !mounted || !gdBase || !weekLogs || (!weekLogs.length && !hasBuiltInPlan(userId)) ? null
     : hourNow >= 19 ? rvToday
     : hourNow < 12 && !lsGet(`gd-review-seen-${yesterdayStr}`) ? yesterdayStr : null;
   const review = reviewDate && reviewHidden !== reviewDate && lsGet(`gd-review-dismissed-${reviewDate}`) !== '1'

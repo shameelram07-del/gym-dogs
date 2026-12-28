@@ -991,3 +991,7 @@ Still needed: frontend push (docs only, nothing user-facing)
 - `src/lib/sets.js` is the one place that knows how a set is logged and read; `SetRows` draws the inputs.
   Cardio = minutes, planks = seconds (both kept in `reps`). One-arm lifts = kg and reps for L and R
   (`kgR`, `repsR`); ticking copies L into a blank R. Volume adds both arms; bests are per arm.
+
+## 2026-12-28 (night) — 31 more exercise videos, 25 more pictures
+- From Shameel's all-videos.zip, converted to 960x540 like the rest. New pictures are first frames.
+- rear-delt-fly-cable: picture only. In the video the arms never move in; see `docs/art-next.md`.
