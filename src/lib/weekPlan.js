@@ -127,6 +127,9 @@ export function planForDate(iso) {
   return { ...planForDay(swap, rot), day: DAY_LABELS[dow], swapped: true };
 }
 
+/** A later session the person picked to do today instead (Plan, "Do Legs today"). */
+export const isSwap = (plan) => /^week-.*-swap$/.test(String(plan?.id || ''));
+
 /**
  * A session published earlier from the week plan that no longer matches the
  * day's plan (the day was swapped after Start was pressed). Treat it as stale.
@@ -136,6 +139,8 @@ export function isStaleWeekPublish(plan, iso, expected) {
   const p = expected || planForDate(iso);
   // Their own plan was edited after Start, before anything was logged.
   if (p.planAt && p.status === 'today' && plan.planAt !== p.planAt) return true;
+  // Chosen on purpose in place of today's session: keep it.
+  if (isSwap(plan)) return false;
   return p.rest || plan.name !== `${p.name} Day`;
 }
 
@@ -206,6 +211,32 @@ const OVERLAPS = { Push: ['Upper'], Pull: ['Upper'], Upper: ['Push', 'Pull'], Le
 /** Two sessions too alike for consecutive days (the same one twice counts). */
 const clash = (a, b) => a === b || (OVERLAPS[a] || []).includes(b);
 
+// What a day's logs trained, as plan names. A session called something else ("Upper
+// Body", "FULL SEND") is named from the exercises that have a set logged.
+const SPLIT = { CHEST: 'push', SHOULDERS: 'push', TRICEPS: 'push', BACK: 'pull', BICEPS: 'pull', LEGS: 'legs' };
+export function sessionNames(dayLogs) {
+  const names = new Set(); const other = [];
+  for (const l of dayLogs) {
+    const n = String(l.planName || '').trim().replace(/ day$/i, '');
+    const known = Object.keys(OVERLAPS).find((k) => k.toLowerCase() === n.toLowerCase());
+    if (known) names.add(known); else other.push(l);
+  }
+  const hits = { push: 0, pull: 0, legs: 0 };
+  for (const l of other) {
+    let sets = [];
+    try { sets = JSON.parse(l.sets_data || '[]') || []; } catch (e) { console.warn('weekPlan: unreadable sets', l.id, e); }
+    // Rear-shoulder moves belong with Pull, though the catalogue files them under shoulders.
+    const part = /rear delt|face pull/i.test(l.exName || '') ? 'pull' : SPLIT[lookup(l.exName)?.muscleGroup];
+    if (part && sets.some((s) => s && (s.done || Number(s.reps) > 0))) hits[part]++;
+  }
+  // One stray exercise doesn't make a session.
+  if (hits.push >= 2 && hits.pull >= 2) names.add('Upper');
+  else if (hits.push >= 2) names.add('Push');
+  else if (hits.pull >= 2) names.add('Pull');
+  if (hits.legs >= 2) names.add('Legs');
+  return [...names];
+}
+
 /** The order closest to `list` with the fewest clashes, given yesterday's session names. */
 function spreadOut(list, yesterday) {
   let best = list; let fewest = Infinity;
@@ -239,7 +270,7 @@ export function rolledWeek(logs, today = todayISO(), base = weekDays(new Date(to
     : { ...d, rest: true, status: 'rest' });
   const trainedDayBefore = (iso) => {
     const y = new Date(iso + 'T12:00:00'); y.setDate(y.getDate() - 1);
-    return [...new Set(gym.filter((l) => l.date === toLocalISO(y)).map((l) => String(l.planName || '').replace(/ Day$/, '')))].filter(Boolean);
+    return sessionNames(gym.filter((l) => l.date === toLocalISO(y)));
   };
   // Everything left to do from day `d`, in the order it should happen.
   const planFrom = (d) => {
@@ -315,12 +346,12 @@ export function rolledWeek(logs, today = todayISO(), base = weekDays(new Date(to
 }
 
 /** Publish today's planned session so Train picks it up. Returns the plan. */
-export async function publishToday(userId, session) {
+export async function publishToday(userId, session, { swap = false } = {}) {
   const p = session || planForDate(todayISO());
   if (p.rest) throw new Error('Today is a rest day in the plan');
   const now = new Date();
   const plan = {
-    id: `week-${todayISO()}${p.planAt ? `-${p.planAt}` : ''}`, name: `${p.name} Day`, tag: 'STRENGTH', focus: p.focus, date: todayISO(),
+    id: `week-${todayISO()}${p.planAt ? `-${p.planAt}` : ''}${swap ? '-swap' : ''}`, name: `${p.name} Day`, tag: 'STRENGTH', focus: p.focus, date: todayISO(),
     notes: p.run ? `From your 5-day plan. Morning run first: 3 km, ${p.run.toLowerCase()}.` : 'From your plan.',
     exercises: p.exercises, planAt: p.planAt, isActive: true, assignedTo: [], coachId: userId, createdAt: now.toISOString(),
   };

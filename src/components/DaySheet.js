@@ -19,7 +19,8 @@ const setText = (s) => (Number(s.kg) > 0 ? `${s.kg} kg × ${s.reps || '–'}` : 
 
 // onMakeUp: set by Plan for a missed earlier day this week; shows a button to do
 // that day's session today instead.
-export default function DaySheet({ day, logs, isToday, onClose, onStart, onMakeUp, starting, error }) {
+// onSwap: set by Plan for a later day this week; does that session today instead.
+export default function DaySheet({ day, logs, isToday, onClose, onStart, onMakeUp, onSwap, todayName, starting, error }) {
   const [open, setOpen] = useState(null);
   const done = logs
     .slice().sort((a, b) => (Number(a.exIdx) || 0) - (Number(b.exIdx) || 0))
@@ -103,6 +104,19 @@ export default function DaySheet({ day, logs, isToday, onClose, onStart, onMakeU
               letterSpacing: '0.04em', textTransform: 'uppercase', cursor: 'pointer', opacity: starting ? 0.7 : 1,
             }}>
               {starting ? 'Starting…' : 'Do this session today'}
+            </button>
+          </>
+        )}
+        {!isToday && onSwap && (
+          <>
+            <p style={{ margin: 0, fontSize: 13, color: 'var(--ink-2)', lineHeight: 1.5 }}>
+              Rather do this one today?{todayName ? ` ${todayName} moves to later in the week.` : ''}
+            </p>
+            <button onClick={onSwap} disabled={starting} className="gd-slant" style={{
+              minHeight: 58, fontSize: 16, fontWeight: 700, border: 'none', background: 'var(--grad)', color: 'var(--on-accent)',
+              letterSpacing: '0.04em', textTransform: 'uppercase', cursor: 'pointer', opacity: starting ? 0.7 : 1,
+            }}>
+              {starting ? 'Starting…' : `Do ${day.name} today`}
             </button>
           </>
         )}

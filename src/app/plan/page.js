@@ -17,7 +17,7 @@ import { todayISO, onDayChange } from '@/lib/day';
 import { captureError } from '@/lib/monitoring';
 import { eyebrow, chip } from '@/lib/ui';
 import { pickPlan } from '@/lib/plan';
-import { rolledWeek, planBase, publishToday, publishMakeUp, makeUpId, isStaleWeekPublish } from '@/lib/weekPlan';
+import { rolledWeek, planBase, isSwap, publishToday, publishMakeUp, makeUpId, isStaleWeekPublish } from '@/lib/weekPlan';
 import { hasBuiltInPlan } from '@/lib/people';
 import { sessionFromLogs } from '@/lib/myPlan';
 import MyPlanEditor from '@/components/MyPlanEditor';
@@ -135,13 +135,14 @@ function PlanScreen() {
   const todayRunSkipped = runSkipped(day);
   const todayGymSkipped = gymSkipped(day);
   const published = activePlan && activePlan.date === day && !isStaleWeekPublish(activePlan, day, today);
+  const swappedTo = published && isSwap(activePlan) && !todayGym && !todayGymSkipped ? activePlan.name.replace(/ Day$/, '') : null;
   const best3k = runs.filter((r) => r.km >= 3 && r.secs).reduce((b, r) => {
     const t = r.secs * (3 / r.km); return b === null || t < b ? t : b;
   }, null);
 
-  async function startGym() {
+  async function startGym(undoSwap = false) {
     setStartError('');
-    if (published) { router.push('/workout'); return; }
+    if (published && !undoSwap) { router.push('/workout'); return; }
     setStarting(true);
     try {
       await publishToday(userId, today);
@@ -149,6 +150,21 @@ function PlanScreen() {
     } catch (e) {
       setStartError(e.message || 'Could not start today\u2019s session.');
       captureError(e, { screen: 'plan', action: 'publish-today' });
+    } finally { setStarting(false); }
+  }
+
+  // Do a later session today. Its first logged set tells rolledWeek which one was
+  // done, and today's session moves along.
+  async function startInstead(session) {
+    setStartError('');
+    if (activePlan && activePlan.date === day && activePlan.name === `${session.name} Day`) { router.push('/workout'); return; }
+    setStarting(true);
+    try {
+      await publishToday(userId, session, { swap: true });
+      router.push('/workout');
+    } catch (e) {
+      setStartError('Couldn\u2019t start that session. Check your connection and try again.');
+      captureError(e, { screen: 'plan', action: 'swap-today' });
     } finally { setStarting(false); }
   }
 
@@ -176,7 +192,9 @@ function PlanScreen() {
     } finally { setSkipping(false); }
   }
 
-  const word = noPlan ? 'Your plan.' : today.rest ? 'Rest.' : `${today.name}.`;
+  // What the card shows: the session picked instead, if there is one.
+  const shown = (swappedTo && week.find((d) => d.name === swappedTo && d.status === 'planned')) || today;
+  const word = noPlan ? 'Your plan.' : today.rest ? 'Rest.' : `${shown.name}.`;
 
   return (
     <div style={{ minHeight: '100dvh', background: 'var(--bg)', color: 'var(--ink)', paddingBottom: 120 }}>
@@ -229,7 +247,7 @@ function PlanScreen() {
             <p style={{ margin: 0, fontSize: 15, lineHeight: 1.5, color: 'var(--ink-2)' }}>Rest day. A long walk if you feel like it. Recovery is part of the plan.</p>
           ) : (
             <>
-              {today.movedFrom && (
+              {today.movedFrom && !swappedTo && (
                 <p style={{ margin: 0, fontSize: 14, lineHeight: 1.5, color: 'var(--ink-2)' }}>
                   {today.restsFrom && today.status === 'today'
                     ? `You did ${today.restsFrom.after} yesterday, so it\u2019s ${today.name} today. ${today.restsFrom.next} comes later, once those muscles have rested.`
@@ -248,10 +266,10 @@ function PlanScreen() {
               </button>}
               <div style={row}>
                 {todayGymSkipped ? <span style={skipBox}><Dash /></span> : <span style={tickBox(todayGym)}>{todayGym && <Tick />}</span>}
-                <button onClick={() => setOpenDay(today.date)} aria-label={`See today's ${today.name} exercises`} style={{ flex: 1, minWidth: 0, minHeight: 44, background: 'none', border: 'none', padding: 0, color: 'var(--ink)', textAlign: 'left', cursor: 'pointer' }}>
-                  <span style={{ display: 'block', fontSize: 15, fontWeight: 600 }}>Gym &middot; {today.name}</span>
+                <button onClick={() => setOpenDay(shown.date)} aria-label={`See today's ${shown.name} exercises`} style={{ flex: 1, minWidth: 0, minHeight: 44, background: 'none', border: 'none', padding: 0, color: 'var(--ink)', textAlign: 'left', cursor: 'pointer' }}>
+                  <span style={{ display: 'block', fontSize: 15, fontWeight: 600 }}>Gym &middot; {shown.name}</span>
                   <span style={{ display: 'block', fontSize: 13, color: 'var(--ink-2)', marginTop: 2 }}>
-                    {todayGymSkipped ? 'Skipped today' : `${today.exercises.length} exercises · tap to see them`}
+                    {todayGymSkipped ? 'Skipped today' : `${shown.exercises.length} exercises · tap to see them`}
                   </span>
                 </button>
                 {!todayGym && (
@@ -265,15 +283,21 @@ function PlanScreen() {
                   Fine. One day off doesn&rsquo;t undo the work. Back at it tomorrow.
                 </p>
               )}
-              <button onClick={startGym} disabled={starting || !userId} className="gd-slant" style={{
+              <button onClick={() => startGym()} disabled={starting || !userId} className="gd-slant" style={{
                 minHeight: 58, fontSize: 16, fontWeight: 700,
                 ...(todayGymSkipped
                   ? { background: 'var(--soft)', border: 'none', color: 'var(--ink)' }
                   : { border: 'none', background: 'var(--grad)', color: 'var(--on-accent)' }),
                 letterSpacing: '0.04em', textTransform: 'uppercase', cursor: 'pointer', opacity: starting ? 0.7 : 1,
               }}>
-                {starting ? 'Starting…' : todayGym ? 'Open today\u2019s session' : todayGymSkipped ? 'Train anyway' : 'Start gym session'}
+                {starting ? 'Starting…' : todayGym ? 'Open today\u2019s session' : todayGymSkipped ? 'Train anyway' : swappedTo ? `Start ${swappedTo}` : 'Start gym session'}
               </button>
+              {swappedTo && (
+                <p style={{ margin: 0, fontSize: 13, lineHeight: 1.5, color: 'var(--ink-2)' }}>
+                  You picked {swappedTo} for today. {today.name} moves to later in the week once you log a set.{' '}
+                  <button onClick={() => startGym(true)} disabled={starting} style={{ minHeight: 44, padding: 0, border: 'none', background: 'none', color: 'var(--ink)', font: 'inherit', fontWeight: 700, textDecoration: 'underline', cursor: 'pointer' }}>Do {today.name} instead</button>
+                </p>
+              )}
               {startError && <p role="alert" style={{ margin: 0, fontSize: 13, color: 'var(--red-ink)' }}>{startError}</p>}
             </>
           )}
@@ -361,7 +385,9 @@ function PlanScreen() {
         return (
           <DaySheet day={d} isToday={d.date === day} starting={starting} error={startError}
             logs={train.filter((l) => l.date === d.date && !isRunLog(l))}
-            onStart={startGym} onClose={() => setOpenDay(null)}
+            onStart={() => startGym(!!swappedTo)} onClose={() => setOpenDay(null)}
+            todayName={today.rest ? null : today.name}
+            onSwap={d.status === 'planned' && !todayGym && !todayGymSkipped ? () => startInstead(d) : null}
             onMakeUp={d.status === 'missed' && !d.caughtUp && restToday && today.status !== 'today' ? () => startMakeUp(d.date) : null} />
         );
       })()}

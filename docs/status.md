@@ -969,3 +969,14 @@ Still needed: frontend push (docs only, nothing user-facing)
   `workoutPlans`, so neither person can get the other's session. No API change.
 - AI prompts mention the L4/L5 discs only for Shameel; hers use the injuries from her setup answers.
 - She is left out of the Coach client list. Not checked: how backend emails (`dayWrap`) treat her id.
+
+## 2026-12-28 — Plan still said Push after Upper: three safeguards
+- His phone showed Push at 16:35 although the back-to-back rule went live at 14:31. Cause not confirmed
+  (live data can't be read from the cloud session). Two gaps fit, so both are closed:
+  - The app now updates itself: on return to the app it compares its build id with `/version.json` and
+    reloads if newer (`src/lib/appVersion.js`; `prebuild` writes the id). Never during a workout, setup,
+    the coach builder, an open sheet or typing.
+  - Yesterday's session is recognised by its exercises when its name isn't a plan name
+    (`sessionNames` in `weekPlan.js`), e.g. a coach-built "Upper Body".
+- Plan: open a later day and tap "Do Legs today". The rest of the week moves along once a set is logged.
+  Stored as a published session with id `week-<date>-swap`; "Do Push instead" undoes it.

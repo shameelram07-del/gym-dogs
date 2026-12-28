@@ -8,6 +8,7 @@ import { Fragment, useEffect, useState } from 'react';
 import ErrorMonitor from '@/components/ErrorMonitor';
 import WhoPicker from '@/components/WhoPicker';
 import { useMounted, useMsal } from '@/lib/me';
+import { watchForUpdate } from '@/lib/appVersion';
 import { installNetGuard, isBlocked, onBlockedChange } from '@/lib/netguard';
 
 // At module load, not in an effect: child screens' effects run before a
@@ -41,6 +42,7 @@ function PersonGate({ children }) {
 }
 
 export default function AppProvider({ children }) {
+  useEffect(() => watchForUpdate(), []);
   return (
     <>
       <ErrorMonitor />

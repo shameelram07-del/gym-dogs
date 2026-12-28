@@ -45,3 +45,6 @@ _to_delete/
 
 # database backups made by scripts/reset-database.js (personal data, never commit)
 /backups/
+
+# written by scripts/version.mjs on every build
+/public/version.json
