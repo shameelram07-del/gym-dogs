@@ -7,7 +7,7 @@
 // warned about, never invented.
 
 import { exerciseLibrary, muscleGroups } from '@/lib/exercises';
-import { todayISO } from '@/lib/day';
+import { todayISO, toLocalISO } from '@/lib/day';
 import { trainingLogs, isRunLog, gymSkippedOn } from '@/lib/runs';
 
 const API = 'https://gymdogs-api-g9d0gve4angygdcj.newzealandnorth-01.azurewebsites.net/api';
@@ -184,80 +184,121 @@ export const makeUpId = (iso) => `makeup-${iso}`;
  * When more is owed than days are left, Hams + Core is dropped first, then
  * Upper, so Push, Pull and Legs are protected. Each week starts fresh on Monday.
  *
+ * Back-to-back rule (28 Dec 2026): Upper works the same muscles as Push and
+ * Pull, and Legs overlaps Hams + Core, so they never land on consecutive days
+ * if another order avoids it. "Yesterday" counts last week too: Upper on Sunday
+ * makes Monday Legs, not Push. A normal week is untouched.
+ *
  * Pure: give it every gymLogs entry (runs and skips included) and today's date.
  * Returns the 7 days, each with status done | skipped | missed | today |
- * planned | rest, plus movedFrom ('Mon') when a session came from another day.
+ * planned | rest, plus movedFrom ('Mon') when a session came from another day,
+ * and restsFrom { next: 'Push', after: 'Upper' } when the next session in line
+ * was held back because it repeats the muscles trained the day before.
  * The array also carries .dropped: names of sessions that no longer fit.
  */
 const DROP_ORDER = [5, 4, 1, 2, 3]; // weekday of the session dropped first ... last
+const OVERLAPS = { Push: ['Upper'], Pull: ['Upper'], Upper: ['Push', 'Pull'], Legs: ['Hams + Core'], 'Hams + Core': ['Legs'] };
+/** Two sessions too alike for consecutive days (the same one twice counts). */
+const clash = (a, b) => a === b || (OVERLAPS[a] || []).includes(b);
+
+/** The order closest to `list` with the fewest clashes, given yesterday's session names. */
+function spreadOut(list, yesterday) {
+  let best = list; let fewest = Infinity;
+  const walk = (picked, left, prev, clashes) => {
+    if (clashes >= fewest) return;
+    if (!left.length) { best = picked; fewest = clashes; return; }
+    left.forEach((s, i) => walk([...picked, s], left.filter((_, j) => j !== i), [s.name], clashes + (prev.some((p) => clash(p, s.name)) ? 1 : 0)));
+  };
+  walk([], list, yesterday, 0);
+  return best;
+}
 export function rolledWeek(logs, today = todayISO(), base = weekDays(new Date(today + 'T12:00:00'))) {
   const all = Array.isArray(logs) ? logs : [];
   const gym = trainingLogs(all).filter((l) => !isRunLog(l));
   const dow = (iso) => new Date(iso + 'T12:00:00').getDay();
   const owe = (d) => ({ ...d, from: d.date, fromDay: d.day });
-  const queue = [];
-  const dropped = [];
-  const droppedFrom = new Set();
+  const queue = [];           // sessions owed so far, oldest first
+  const settled = new Set();  // sessions done or skipped before their own day came
   const out = [];
-  let budgeted = false;
   let sessionsDone = 0;
+  let ahead = null;           // from today on: { order, dropped }
   const on = (d, s, status) => (s
     ? { ...s, date: d.date, day: d.day, dayNum: d.dayNum, rest: false, status, movedFrom: s.from !== d.date ? s.fromDay : null }
     : { ...d, rest: true, status: 'rest' });
-  // Which owed session a day's logs completed: the one they name, else the oldest.
-  const takeDone = (dayLogs) => {
-    let idx = -1;
+  const trainedDayBefore = (iso) => {
+    const y = new Date(iso + 'T12:00:00'); y.setDate(y.getDate() - 1);
+    return [...new Set(gym.filter((l) => l.date === toLocalISO(y)).map((l) => String(l.planName || '').replace(/ Day$/, '')))].filter(Boolean);
+  };
+  // Everything left to do from day `d`, in the order it should happen.
+  const planFrom = (d) => {
+    const left = [...queue, ...base.filter((x) => x.date > d.date && !x.rest && !settled.has(x.date)).map(owe)];
+    const slots = base.filter((x) => x.date >= d.date && (!x.rest || dow(x.date) === 6)).length;
+    const dropped = [];
+    for (const w of DROP_ORDER) {
+      if (left.length <= slots) break;
+      const i = left.findIndex((s) => dow(s.from) === w);
+      if (i >= 0) dropped.push(left.splice(i, 1)[0].name);
+    }
+    const yesterday = trainedDayBefore(d.date);
+    return { order: spreadOut(left, yesterday), dropped, yesterday };
+  };
+  const settle = (s) => {
+    const i = queue.findIndex((q) => q.from === s.from);
+    if (i >= 0) queue.splice(i, 1); else settled.add(s.from);
+  };
+  // Which session a day's logs completed: the one they name, else the one the plan showed.
+  const takeDone = (d, dayLogs) => {
+    const { order } = planFrom(d);
     for (const l of dayLogs) {
       const id = String(l.planId || '');
-      idx = id.startsWith('makeup-') ? queue.findIndex((s) => s.from === id.slice(7)) : queue.findIndex((s) => `${s.name} Day` === l.planName);
-      if (idx >= 0) break;
+      const s = id.startsWith('makeup-')
+        ? queue.find((q) => q.from === id.slice(7))
+        : [...queue, ...order].find((q) => `${q.name} Day` === l.planName);
+      if (s) return s;
     }
-    return queue.splice(idx >= 0 ? idx : 0, 1)[0] || null;
+    return queue.length ? order[0] || null : null;
   };
 
   for (const d of base) {
-    if (!d.rest && !droppedFrom.has(d.date)) queue.push(owe(d));
+    if (!d.rest && !settled.has(d.date)) queue.push(owe(d));
     const dayLogs = gym.filter((l) => l.date === d.date);
     if (dayLogs.length) {
-      out.push(on(d, takeDone(dayLogs) || owe(d), 'done'));
+      const s = takeDone(d, dayLogs);
+      if (s) settle(s);
+      out.push(on(d, s || owe(d), 'done'));
       sessionsDone++;
       // A second make-up on the same day settles its own session too.
       for (const id of new Set(dayLogs.map((l) => String(l.planId || '')))) {
-        const qi = id.startsWith('makeup-') ? queue.findIndex((s) => s.from === id.slice(7)) : -1;
+        const qi = id.startsWith('makeup-') ? queue.findIndex((q) => q.from === id.slice(7)) : -1;
         if (qi >= 0) { queue.splice(qi, 1); sessionsDone++; }
       }
       continue;
     }
     if (d.date <= today && !d.rest && gymSkippedOn(all, d.date)) {
-      const s = queue.shift();
+      const s = planFrom(d).order[0];
+      if (s) settle(s);
       out.push(s ? on(d, s, 'skipped') : on(d, null)); continue;
     }
     if (d.date < today) {
       // Show the day's own session as missed; it stays in the queue, still owed.
-      out.push(d.rest ? on(d, null) : on(d, owe(d), 'missed')); continue;
+      out.push(d.rest || settled.has(d.date) ? on(d, null) : on(d, owe(d), 'missed')); continue;
     }
-    // From today on: if more is owed than there are days left, drop by priority.
-    if (!budgeted) {
-      budgeted = true;
-      const later = base.filter((x) => x.date > d.date && !x.rest);
-      const slots = base.filter((x) => x.date >= d.date && (!x.rest || dow(x.date) === 6)).length;
-      let excess = queue.length + later.length - slots;
-      for (const w of DROP_ORDER) {
-        if (excess <= 0) break;
-        const qi = queue.findIndex((s) => dow(s.from) === w);
-        if (qi >= 0) { dropped.push(queue.splice(qi, 1)[0].name); excess--; continue; }
-        const f = later.find((x) => dow(x.date) === w && !droppedFrom.has(x.date));
-        if (f) { droppedFrom.add(f.date); dropped.push(f.name); excess--; }
-      }
-    }
-    const trains = !d.rest || (dow(d.date) === 6 && queue.length > 0);
-    const s = trains ? queue.shift() : null;
-    out.push(s ? on(d, s, d.date === today ? 'today' : 'planned') : on(d, null));
+    // From today on: lay out what is left, one session a day.
+    if (!ahead) ahead = planFrom(d);
+    const trains = !d.rest || dow(d.date) === 6;
+    const s = trains ? ahead.order.shift() : null;
+    if (!s) { out.push(on(d, null)); continue; }
+    const day = on(d, s, d.date === today ? 'today' : 'planned');
+    const next = ahead.order.filter((x) => x.from < s.from).sort((a, b) => (a.from < b.from ? -1 : 1))[0];
+    const after = next && ahead.yesterday.find((n) => clash(n, next.name));
+    if (after) day.restsFrom = { next: next.name, after };
+    ahead.yesterday = [s.name];
+    out.push(day);
   }
   // Missed days made up later with "Do this session today" are settled, not missed.
   for (const x of out) if (x.status === 'missed' && gym.some((l) => l.planId === makeUpId(x.date))) x.caughtUp = true;
   out.sessionsDone = sessionsDone;
-  out.dropped = dropped;
+  out.dropped = ahead ? ahead.dropped : [];
   return out;
 }
 

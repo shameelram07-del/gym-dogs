@@ -663,10 +663,12 @@ export default function DashboardPage() {
             )}
             {sessionName && todayRolled?.movedFrom && todayRolled.status === 'today' && (
               <p style={{ margin: '10px 0 0', fontSize: 14, lineHeight: 1.5, color: 'var(--on-dark-2)' }}>
-                Gym Daddy: {reallyMissed
-                  ? <>you missed {todayRolled.name} on {todayRolled.movedFrom}, so it&rsquo;s today.</>
-                  : <>{todayRolled.name} moved here from {todayRolled.movedFrom}.</>}
-                {todayRolled.day === 'Sat' ? ' Finish it and the week is complete.' : ' The rest of the week slides along a day.'}
+                Gym Daddy: {todayRolled.restsFrom
+                  ? <>you did {todayRolled.restsFrom.after} yesterday, so it&rsquo;s {todayRolled.name} today. {todayRolled.restsFrom.next} comes later, once those muscles have rested.</>
+                  : reallyMissed
+                    ? <>you missed {todayRolled.name} on {todayRolled.movedFrom}, so it&rsquo;s today.</>
+                    : <>{todayRolled.name} moved here from {todayRolled.movedFrom}.</>}
+                {todayRolled.restsFrom ? '' : todayRolled.day === 'Sat' ? ' Finish it and the week is complete.' : ' The rest of the week slides along a day.'}
               </p>
             )}
           </div>

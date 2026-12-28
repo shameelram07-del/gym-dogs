@@ -951,3 +951,11 @@ Still needed: frontend push (docs only, nothing user-facing)
   (static export, images already sized).
 - Videos added: angled leg press, Arnold press, belt squat, cable curl (rope, straight bar), cable fly
   (both), lat pull-around, cable lat pulldown. 30 exercises now have a video. What is left: docs/art-next.md.
+
+## 2026-12-28 — Plan no longer repeats muscles on back-to-back days
+- Shameel did Upper on Sunday (make-up) and Monday still said Push. `rolledWeek` now looks at yesterday's
+  session, last week included: Upper never lands next to Push or Pull, nor Legs next to Hams + Core, if
+  another order avoids it. Example: Upper on Sunday gives Legs, Push, Pull, Hams + Core, Upper.
+- A session can now be done before its own weekday (`settled` in rolledWeek). Home and Plan say why it moved
+  (`restsFrom`). The Sunday Day review names the right Monday session.
+- Not done: a nightly 11 pm message. That needs the backend (likely `dayWrap`), which is only on Shameel's PC.

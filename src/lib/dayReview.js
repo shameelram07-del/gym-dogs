@@ -77,7 +77,7 @@ export function dayReview({ date, logs, nutritionLog = [], nutrition = null }) {
 
   // ── Tomorrow, with today's outcome already counted ──
   const tmr = addDays(date, 1);
-  const next = new Date(tmr + 'T12:00:00').getDay() === 1 ? planForDate(tmr) : rolledDay(all, tmr, tmr);
+  const next = rolledDay(all, tmr, tmr);
   const tomorrow = { day: WEEKDAY(tmr), rest: !!next.rest, name: next.name || null, movedFrom: next.movedFrom || null, run: planForDate(tmr).rest ? null : next.run || null }; // no runs at weekends
 
   const sore = sorenessOn(all, date);

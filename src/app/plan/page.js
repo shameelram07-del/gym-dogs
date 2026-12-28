@@ -196,7 +196,9 @@ export default function PlanPage() {
             <>
               {today.movedFrom && (
                 <p style={{ margin: 0, fontSize: 14, lineHeight: 1.5, color: 'var(--ink-2)' }}>
-                  {today.name} moved here from {today.movedFrom}{today.day === 'Sat' ? '.' : ', so the rest of the week slides along a day.'}
+                  {today.restsFrom && today.status === 'today'
+                    ? `You did ${today.restsFrom.after} yesterday, so it\u2019s ${today.name} today. ${today.restsFrom.next} comes later, once those muscles have rested.`
+                    : `${today.name} moved here from ${today.movedFrom}${today.day === 'Sat' || today.status !== 'today' ? '.' : ', so the rest of the week slides along a day.'}`}
                 </p>
               )}
               <button onClick={() => setSheet(true)} style={{ ...row, width: '100%', border: 'none', color: 'var(--ink)', textAlign: 'left', cursor: 'pointer', minHeight: 64 }}>
