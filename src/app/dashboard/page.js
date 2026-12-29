@@ -18,6 +18,7 @@ import { captureError, breadcrumb } from '@/lib/monitoring';
 import { pickPlan } from '@/lib/plan';
 import { planBase, rolledWeek, publishToday, isStaleWeekPublish } from '@/lib/weekPlan';
 import { sessionFromLogs } from '@/lib/myPlan';
+import { loadLogs, cachedLogs } from '@/lib/logStore';
 import { hasBuiltInPlan, personKey, coachContext } from '@/lib/people';
 
 const API = 'https://gymdogs-api-g9d0gve4angygdcj.newzealandnorth-01.azurewebsites.net/api';
@@ -249,6 +250,7 @@ export default function DashboardPage() {
   const [coachLoading, setCoachLoading] = useState(false);
   const [askedWhy, setAskedWhy]     = useState(false);
   const [readiness, setReadiness]   = useState(null);
+  const [logsStale, setLogsStale]   = useState(false); // the last fetch of workouts failed
   const [weekLogs, setWeekLogs]     = useState(null); // every gymLogs entry (skips too), for the rolled week
   const [reviewAi, setReviewAi]     = useState({}); // AI verdict per reviewed date: { [date]: { score, text } }
   const [reviewHidden, setReviewHidden] = useState('');
@@ -314,12 +316,18 @@ export default function DashboardPage() {
   async function loadDashboardData(uid) {
     breadcrumb('dashboard load started');
     try {
-      const key = process.env.NEXT_PUBLIC_API_KEY || '';
-
-      const sent = await getJson(`${API}/gymLogs?userId=${uid}`, key, 'gymLogs');
-      const logs = sent && readLogs(sent); // null = couldn't load
+      // This phone's copy shows at once, and stands in if the server can't be reached.
+      const saved = cachedLogs(uid);
+      if (saved) setWeekLogs((was) => was || readLogs(saved));
+      let sent = saved;
+      try { sent = await loadLogs(uid); setLogsStale(false); } catch (e) {
+        setLogsStale(true);
+        captureError(e, { screen: 'dashboard', action: 'load', endpoint: 'gymLogs' });
+      }
+      const logs = sent && readLogs(sent); // null = couldn't load, and no copy
       const allLogs = trainingLogs(logs); // skipped days are not training
-      setWeekLogs(Array.isArray(logs) ? logs : []);
+      // Never [] for a failed load: that reads as "nothing done this week".
+      setWeekLogs((was) => logs || was);
 
       const now = new Date();
       // Week starts Monday
@@ -383,13 +391,15 @@ export default function DashboardPage() {
 
       // A new person has no profile until something is saved; they still get the card.
       if (!profile && !hasBuiltInPlan(uid) && Array.isArray(logs)) setGdBase({ logs: allLogs, weighIns: [], nutritionLog: [], nutrition: null });
-      if (profile && !profile.error) {
+      if (profile && !profile.error && logs) {
         // Readiness and goals are worked out from real training, every load
         // (the old profile.readiness was a stored number nothing updated).
         const soreToday = sorenessOn(Array.isArray(logs) ? logs : [], todayISO());
         setSore(soreToday);
         setReadiness(readinessOf(allLogs, todayISO(), { soreness: soreToday }).score);
         setGdBase({ logs: allLogs, weighIns: profile.weighIns || [], goalWeight: profile.goalWeight, nutritionLog: profile.nutritionLog || [], nutrition: profile.nutrition || null, onboarding: profile.onboarding || null });
+      }
+      if (profile && !profile.error) {
         if (profile.name && profile.name.length < 50 && !looksLikeGuid(profile.name)) {
           setUserName(titleCase(profile.name));
         }
@@ -444,6 +454,16 @@ export default function DashboardPage() {
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [day, userId]);
+
+  // The signal came back, or the app was reopened, after a failed load.
+  useEffect(() => {
+    if (!userId || !logsStale) return;
+    const again = () => { if (document.visibilityState === 'visible') loadDashboardData(userId); };
+    document.addEventListener('visibilitychange', again);
+    window.addEventListener('online', again);
+    return () => { document.removeEventListener('visibilitychange', again); window.removeEventListener('online', again); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [userId, logsStale]);
 
   async function startSession() {
     setStartError('');
@@ -561,8 +581,8 @@ export default function DashboardPage() {
   // Nothing published for today? Fall back to the 5-day plan's session, so a
   // weekday is never a blank "Rest day"; Start publishes it (Dec 2026).
   const weekPlanned = publishedToday ? null : todayRolled;
-  // Until the workouts are in, any session shown would be a guess.
-  const waiting = loading && !weekLogs;
+  // Without the workouts, any session shown would be a guess.
+  const waiting = !weekLogs;
   const effPlan       = waiting ? null : publishedToday || (weekPlanned && !weekPlanned.rest
     ? { name: `${weekPlanned.name} Day`, focus: weekPlanned.focus, exercises: weekPlanned.exercises, fromWeekPlan: true }
     : null);                                                           // today's session (or none)
@@ -576,7 +596,7 @@ export default function DashboardPage() {
   // (push.webp, pull.webp, legs.webp ...), otherwise the default. A missing
   // file falls back once to the default, then to no image at all.
   // First word solid, the rest outlined on the line below: PUSH / DAY.
-  const megaWords = (sessionName || (waiting ? 'Loading' : needsPlan ? 'Your plan' : stalePlan && !base.custom ? 'No session' : 'Rest day')).trim().split(/\s+/);
+  const megaWords = (sessionName || (waiting ? (loading ? 'Loading' : 'Not loaded') : needsPlan ? 'Your plan' : stalePlan && !base.custom ? 'No session' : 'Rest day')).trim().split(/\s+/);
   const megaFirst = megaWords.length > 1 ? megaWords[0] : `${megaWords[0]}.`;
   const megaRest = megaWords.length > 1 ? `${megaWords.slice(1).join(' ')}.` : '';
   // No picture yet (Shameel, Nov 2026). Flip HERO_IMAGES_ON to true once real
@@ -729,8 +749,14 @@ export default function DashboardPage() {
           ) : (
             <div style={{ padding: '0 20px 20px' }}>
               <div style={{ background: 'rgba(255,255,255,0.10)', borderRadius: 14, padding: 14, textAlign: 'center', color: 'rgba(255,255,255,0.75)', fontSize: 13, fontWeight: 600, lineHeight: 1.5 }}>
-                {waiting ? 'Checking what you have done so far.' : needsPlan ? 'Pick your training days and exercises. It takes a couple of minutes.' : base.custom ? 'Nothing planned today. Rest up.' : stalePlan ? 'No session set for today yet — check the Train tab or ask your coach.' : 'No session assigned yet'}
+                {waiting ? (loading ? 'Checking what you have done so far.' : 'Couldn\u2019t load your workouts. This is a loading problem, not a missed workout. Check your signal and try again.') : needsPlan ? 'Pick your training days and exercises. It takes a couple of minutes.' : base.custom ? 'Nothing planned today. Rest up.' : stalePlan ? 'No session set for today yet — check the Train tab or ask your coach.' : 'No session assigned yet'}
               </div>
+              {waiting && !loading && userId && (
+                <button onClick={() => { setLoading(true); loadDashboardData(userId); }} className="gd-slant" style={{
+                  width: '100%', border: 'none', minHeight: 58, marginTop: 14, letterSpacing: '0.04em', textTransform: 'uppercase',
+                  background: 'var(--grad)', color: 'var(--on-accent)', fontSize: 17, fontWeight: 700, cursor: 'pointer',
+                }}>Try again</button>
+              )}
               {needsPlan && (
                 <button onClick={() => router.push('/plan?edit=1')} className="gd-slant" style={{
                   width: '100%', border: 'none', minHeight: 58, marginTop: 14, letterSpacing: '0.04em', textTransform: 'uppercase',

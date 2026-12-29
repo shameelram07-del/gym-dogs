@@ -1,4 +1,5 @@
 'use client';
+import { rememberLog } from '@/lib/logStore';
 import { todayISO, toLocalISO, onDayChange } from '@/lib/day';
 
 import { useState, useEffect, useRef, useCallback, Fragment } from 'react';
@@ -356,12 +357,13 @@ export default function WorkoutPage() {
   // Push a single exercise's sets to the server (upsert — safe to call repeatedly).
   const postLog = useCallback((idx, ex, rows) => {
     if (!activePlan || !ex?.name) return Promise.resolve();
+    const body = { userId, planId: activePlan.id, planName: activePlan.name, date: SESSION_DAY, exIdx: idx, exName: ex.name, sets_data: JSON.stringify(rows || []) };
     return fetch(API_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-functions-key': API_KEY },
-      body: JSON.stringify({ userId, planId: activePlan.id, planName: activePlan.name, date: SESSION_DAY, exIdx: idx, exName: ex.name, sets_data: JSON.stringify(rows || []) }),
+      body: JSON.stringify(body),
     })
-      .then(res => { if (!res.ok) throw new Error(`autosave failed (${res.status})`); })
+      .then(res => { if (!res.ok) throw new Error(`autosave failed (${res.status})`); rememberLog(body); })
       .catch((e) => {
         // Keep the real cause — the caller only needs to know it failed, but a
         // report saying "autosave failed" and nothing else is unanswerable.
@@ -562,6 +564,7 @@ export default function WorkoutPage() {
         })
       ));
       const failed = results.filter(r => !r.ok);
+      results.forEach((r, idx) => { if (r.ok) rememberLog({ userId, planId: activePlan.id, planName: activePlan.name, date: SESSION_DAY, exIdx: idx, exName: exercises[idx].name, sets_data: JSON.stringify(logs[idx] || []) }); });
       if (failed.length) throw new Error(`${failed.length} of ${results.length} exercises failed to save (${failed[0].status})`);
       setSaved(true);
       // Deliberate: the sets are already on the server by this point, so a

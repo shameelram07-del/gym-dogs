@@ -8,7 +8,7 @@
 // the day's session and opens Train. Replaces Coach in the nav; the one-off
 // builder is still at /coach, linked at the bottom.
 
-import { Suspense, useState, useEffect, useCallback } from 'react';
+import { Suspense, useState, useEffect, useCallback, useRef } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useMsal } from '@/lib/me';
 import BottomNav from '@/components/BottomNav';
@@ -19,6 +19,7 @@ import { eyebrow, chip } from '@/lib/ui';
 import { pickPlan } from '@/lib/plan';
 import { rolledWeek, planBase, isSwap, publishToday, publishMakeUp, makeUpId, isStaleWeekPublish } from '@/lib/weekPlan';
 import { hasBuiltInPlan } from '@/lib/people';
+import { loadLogs, cachedLogs, getWithRetry } from '@/lib/logStore';
 import { sessionFromLogs } from '@/lib/myPlan';
 import MyPlanEditor from '@/components/MyPlanEditor';
 import {
@@ -27,7 +28,6 @@ import {
 } from '@/lib/runs';
 
 const API = 'https://gymdogs-api-g9d0gve4angygdcj.newzealandnorth-01.azurewebsites.net/api';
-const LOGS_KEY = process.env.NEXT_PUBLIC_API_KEY;
 const PLANS_KEY = process.env.NEXT_PUBLIC_PLANS_API_KEY;
 
 const card = { background: 'var(--card)', border: '1px solid var(--line)', borderRadius: 26 };
@@ -63,7 +63,9 @@ function PlanScreen() {
   const [logs, setLogs] = useState([]);
   const [activePlan, setActivePlan] = useState(null);
   const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState('');
+  const [loadError, setLoadError] = useState(''); // why the last fetch failed
+  const [haveLogs, setHaveLogs] = useState(false); // real workouts, from the server or this phone's copy
+  const lastLoad = useRef(0);
   // /plan?edit=1 (Make my plan on Home, end of setup) opens the editor straight away.
   const params = useSearchParams();
   const wantsEdit = params.has('edit');
@@ -84,25 +86,39 @@ function PlanScreen() {
 
   const load = useCallback(async () => {
     if (!userId) return;
-    setLoadError('');
-    try {
-      const [lr, pr] = await Promise.all([
-        fetch(`${API}/gymLogs?userId=${userId}`, { headers: { 'x-functions-key': LOGS_KEY || '' }, cache: 'no-store', signal: AbortSignal.timeout(25000) }),
-        hasBuiltInPlan(userId) ? fetch(`${API}/workoutPlans?userId=${userId}`, { headers: { 'x-functions-key': PLANS_KEY || '' }, cache: 'no-store', signal: AbortSignal.timeout(25000) }) : null,
-      ]);
-      if (!lr.ok) throw new Error(`gymLogs ${lr.status}`);
-      const sent = await lr.json();
-      setRawLogs(Array.isArray(sent) ? sent : []);
+    lastLoad.current = Date.now();
+    const show = (sent) => {
       const l = readLogs(sent);
-      setLogs(l);
-      if (!pr) setActivePlan(sessionFromLogs(l));
-      else if (pr.ok) setActivePlan(pickPlan(await pr.json()));
-      else if (pr.status !== 404) captureError(new Error(`workoutPlans ${pr.status}`), { screen: 'plan', action: 'load-plan' });
-    } catch (e) {
-      setLoadError('Couldn\u2019t load your week. Check your connection and pull to refresh.');
-      captureError(e, { screen: 'plan', action: 'load' });
-    } finally { setLoading(false); }
+      setRawLogs(sent); setLogs(l); setHaveLogs(true);
+      if (!hasBuiltInPlan(userId)) setActivePlan(sessionFromLogs(l));
+    };
+    // The copy on this phone first, so the week is right from the first second.
+    const saved = cachedLogs(userId);
+    if (saved) show(saved);
+    // Fetched separately: a session that won't load must not hide the workouts.
+    const [lr, pr] = await Promise.allSettled([
+      loadLogs(userId),
+      hasBuiltInPlan(userId) ? getWithRetry(`${API}/workoutPlans?userId=${userId}`, PLANS_KEY) : null,
+    ]);
+    if (lr.status === 'fulfilled') { show(lr.value); setLoadError(''); } else {
+      setLoadError(lr.reason?.message || 'no connection');
+      captureError(lr.reason, { screen: 'plan', action: 'load', endpoint: 'gymLogs' });
+    }
+    try {
+      if (pr.status === 'rejected') throw pr.reason;
+      if (pr.value?.ok) setActivePlan(pickPlan(await pr.value.json()));
+      else if (pr.value && pr.value.status !== 404) throw new Error(`workoutPlans ${pr.value.status}`);
+    } catch (e) { captureError(e, { screen: 'plan', action: 'load-plan', endpoint: 'workoutPlans' }); }
+    setLoading(false);
   }, [userId]);
+
+  // Fetch again when the app comes back to the front or the signal returns.
+  useEffect(() => {
+    const again = () => { if (document.visibilityState === 'visible' && Date.now() - lastLoad.current > 15000) load(); };
+    document.addEventListener('visibilitychange', again);
+    window.addEventListener('online', load);
+    return () => { document.removeEventListener('visibilitychange', again); window.removeEventListener('online', load); };
+  }, [load]);
 
   // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => { load(); }, [load]);
@@ -199,9 +215,10 @@ function PlanScreen() {
 
   // What the card shows: the session picked instead, if there is one.
   const shown = (swappedTo && week.find((d) => d.name === swappedTo && d.status === 'planned')) || today;
-  // Until the workouts are in, any session shown would be a guess.
-  const waiting = loading && !logs.length;
-  const word = waiting ? 'Loading.' : noPlan ? 'Your plan.' : today.rest ? 'Rest.' : `${shown.name}.`;
+  // Without the workouts, any session shown would be a guess.
+  const waiting = !haveLogs;
+  const retry = () => { setLoading(true); load(); };
+  const word = waiting ? (loading ? 'Loading.' : 'Not loaded.') : noPlan ? 'Your plan.' : today.rest ? 'Rest.' : `${shown.name}.`;
 
   return (
     <div style={{ minHeight: '100dvh', background: 'var(--bg)', color: 'var(--ink)', paddingBottom: 120 }}>
@@ -213,7 +230,7 @@ function PlanScreen() {
 
         <div>
           <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 14, marginBottom: 10 }}>
-            <span><b>{doneDays} of {perWeek}</b> <span style={{ color: 'var(--ink-2)' }}>days done</span></span>
+            <span><b>{waiting ? '\u2013' : doneDays} of {perWeek}</b> <span style={{ color: 'var(--ink-2)' }}>days done</span></span>
             {(!own || weekKm > 0) && <span><b>{weekKm.toFixed(1)} km</b> <span style={{ color: 'var(--ink-2)' }}>run this week</span></span>}
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: `repeat(${Math.max(1, perWeek)}, minmax(0, 1fr))`, gap: 6 }}>
@@ -226,7 +243,12 @@ function PlanScreen() {
           </div>
         </div>
 
-        {loadError && <p role="alert" style={{ margin: 0, fontSize: 13, color: 'var(--red-ink)' }}>{loadError}</p>}
+        {loadError && !waiting && (
+          <div role="alert" style={{ display: 'flex', alignItems: 'center', gap: 12, fontSize: 13, lineHeight: 1.5, color: 'var(--ink-2)' }}>
+            <span style={{ flex: 1 }}>Couldn&rsquo;t refresh ({loadError}). This is your week as last saved on this phone.</span>
+            <button onClick={retry} disabled={loading} style={linkBtn}>{loading ? 'Trying…' : 'Try again'}</button>
+          </div>
+        )}
 
         {/* ── TODAY ── */}
         <div style={{ ...card, padding: 22, display: 'flex', flexDirection: 'column', gap: 14 }}>
@@ -243,7 +265,12 @@ function PlanScreen() {
             })}
           </h2>
 
-          {waiting ? (
+          {waiting && !loading ? (
+            <>
+              <p role="alert" style={{ margin: 0, fontSize: 15, lineHeight: 1.5, color: 'var(--ink-2)' }}>Couldn&rsquo;t load your workouts ({loadError || 'no connection'}). This is a loading problem, not a missed workout. Check your signal and try again.</p>
+              <button onClick={retry} className="gd-slant" style={{ minHeight: 58, fontSize: 16, fontWeight: 700, border: 'none', background: 'var(--grad)', color: 'var(--on-accent)', letterSpacing: '0.04em', textTransform: 'uppercase', cursor: 'pointer' }}>Try again</button>
+            </>
+          ) : waiting ? (
             <p style={{ margin: 0, fontSize: 15, lineHeight: 1.5, color: 'var(--ink-2)' }}>Checking what you&rsquo;ve done so far. This can take a few seconds.</p>
           ) : noPlan ? (
             <>
@@ -404,7 +431,7 @@ function PlanScreen() {
       })()}
       {sheet && <RunSheet userId={userId} date={day} existing={todayRun} skipped={todayRunSkipped} best3k={best3k} onClose={() => setSheet(false)} onSaved={() => { setSheet(false); load(); }} />}
       {editing && own && !loading && !loadError && <MyPlanEditor userId={userId} logs={logs} onClose={() => setEditing(false)} onSaved={() => { setEditing(false); load(); }} />}
-      {wantsCheck && <DataCheck logs={rawLogs} plan={activePlan} />}
+      {wantsCheck && <DataCheck logs={rawLogs} plan={activePlan} error={loadError} />}
       <BottomNav />
     </div>
   );
@@ -412,12 +439,13 @@ function PlanScreen() {
 
 // /plan?check=1: the newest workouts exactly as the server sent them. For finding
 // out why Plan and the server disagree; nothing links to it.
-function DataCheck({ logs, plan }) {
+function DataCheck({ logs, plan, error }) {
   const rows = logs.filter((l) => l && l.planId !== 'run').slice().sort((a, b) => (String(a.date) < String(b.date) ? 1 : -1)).slice(0, 12);
   const line = { margin: 0, fontSize: 12, lineHeight: 1.5, color: 'var(--ink)', overflowWrap: 'anywhere' };
   return (
     <div style={{ ...card, margin: '20px 20px 0', padding: 16, display: 'flex', flexDirection: 'column', gap: 8 }}>
       <p style={eyebrow}>Data check &middot; {logs.length} entries</p>
+      <p style={line}>Last load: {error || 'ok'}</p>
       <p style={line}>Session: {plan ? `${plan.name} | ${plan.date} | ${plan.id}` : 'none'}</p>
       {rows.map((l, i) => <p key={i} style={line}>{String(l.date)} | {l.planName || 'no name'} | {l.exName} | {l.planId}</p>)}
     </div>

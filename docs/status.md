@@ -1002,3 +1002,12 @@ Still needed: frontend push (docs only, nothing user-facing)
 
 ## 2026-12-29 — Barbell Shoulder Press (Military Press) added to the catalogue
 - Shoulders. The cue is the seated, back-supported version (L4/L5). Not in the 5-day plan. No picture yet.
+
+## 2026-12-30 — Plan showed a made-up week when workouts couldn't load
+- Checked against the live server (read only): Legs (Mon) and Push (Tue) were saved with correct dates. Plan and Home
+  treated a failed fetch as "nothing done" and showed MISSED. An empty list reproduces Shameel's screenshot exactly.
+  Why his phone's fetch failed is not known.
+- New `src/lib/logStore.js`: tries twice, keeps the last good copy on the phone (`gd-logs`), adds each saved set to it.
+  Use `loadLogs()` for workouts, and never turn a failed load into `[]`.
+- No data: "Not loaded" + Try again. Old copy: says so. Refetches when the app is reopened or the signal returns.
+- `/plan?check=1` now shows why the last load failed.

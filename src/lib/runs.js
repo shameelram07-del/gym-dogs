@@ -4,6 +4,7 @@
 // and adds no lifting volume (no kg x reps).
 
 import { toLocalISO } from '@/lib/day';
+import { rememberLog } from '@/lib/logStore';
 
 const API = 'https://gymdogs-api-g9d0gve4angygdcj.newzealandnorth-01.azurewebsites.net/api/gymLogs';
 const KEY = process.env.NEXT_PUBLIC_API_KEY;
@@ -127,6 +128,7 @@ export async function postLog(body) {
     body: JSON.stringify(body),
   });
   if (!res.ok) throw new Error(`Not saved (${res.status})`);
+  rememberLog(body);
 }
 
 const runBody = (userId, date, set) => ({
