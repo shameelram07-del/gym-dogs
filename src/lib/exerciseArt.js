@@ -56,6 +56,7 @@ const ALIAS = {
   'Seated Calf Raise (Machine)': 'seated-calf-raise',
   'Seated Leg Curl (Machine)': 'seated-leg-curl',
   'Face Pull (Cable)': 'face-pull',
+  'Barbell Shoulder Press (Military Press)': 'barbell-shoulder-press',
   'Pallof Press (Cable)': 'pallof-press',
   'Cable Fly (High to Low)': 'cable-fly-high-to-low',
   'Cable Fly (Low to High)': 'cable-fly-low-to-high',

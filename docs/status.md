@@ -999,3 +999,6 @@ Still needed: frontend push (docs only, nothing user-facing)
 ## 2026-12-28 (late) — Week C no longer copies week A
 - Legs and Hams + Core had 11 of 13 exercises the same in weeks A and C; now 5. Week C reworked; A and B unchanged.
 - Still no 11 pm job. The app only re-plans when it is opened; a nightly message needs the backend.
+
+## 2026-12-29 — Barbell Shoulder Press (Military Press) added to the catalogue
+- Shoulders. The cue is the seated, back-supported version (L4/L5). Not in the 5-day plan. No picture yet.

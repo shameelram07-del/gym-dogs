@@ -13,7 +13,8 @@ its first frame becomes the picture.
 ## Needed next: in the plan from the week of 4 Jan (1)
 - machine-hip-adduction
 
-## Not in the plan, never made (26, can wait)
+## Not in the plan, never made (27, can wait)
+- barbell-shoulder-press (seated, back against an upright bench)
 - machine-pec-fly
 - barbell-bench-press
 - decline-db-press
